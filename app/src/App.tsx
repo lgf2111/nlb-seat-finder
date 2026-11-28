@@ -44,7 +44,8 @@ const HourFill = ({ a }: { a: boolean[] }) => {
       <radialGradient id="sf-tick" gradientUnits="userSpaceOnUse" cx="50" cy="50" r="58">
         <stop offset=".3" stopColor="#fff" stopOpacity="0" /><stop offset=".85" stopColor="#fff" stopOpacity=".9" />
       </radialGradient>
-      <path d={TICKS} stroke="url(#sf-tick)" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+      {/* No non-scaling-stroke here: Safari then reads the gradient in screen pixels and the fade is lost. */}
+      <path d={TICKS} stroke="url(#sf-tick)" strokeWidth="2.5" />
     </svg>
   )
 }
@@ -628,7 +629,7 @@ function SeatPlan({ area, avail, runs, favs, selected, onSeat }: { area: Area; a
             return <Star key={n} aria-hidden className="pointer-events-none absolute size-3 -translate-1/2 fill-amber-400 text-amber-600" style={{ left: l * 100 + '%', top: t * 100 + '%' }} />
           })}
           </div>
-          {/* Selected seat: a moving dashed border along its outline (outside .seat-fx so the outline filter leaves it alone). */}
+          {/* Selected seat: a steady blue ring with a soft glow along its outline (outside .seat-fx so the outline filter leaves it alone). */}
           {selected && AREA_OF.get(selected) === area && (() => {
             const sh = SHAPES[selected], [, x, y, w, h] = area.seats.find(s => s[0] === selected)!
             const [l, t, bw, bh] = sh ? sh.box : [x - w / 2, y - h / 2, w, h]
@@ -636,8 +637,8 @@ function SeatPlan({ area, avail, runs, favs, selected, onSeat }: { area: Area; a
             return (
               <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden className="pointer-events-none absolute overflow-visible"
                 style={{ left: l * 100 + '%', top: t * 100 + '%', width: bw * 100 + '%', height: bh * 100 + '%' }}>
-                <polygon points={pts} fill="none" stroke="white" strokeWidth={2} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
-                <polygon points={pts} fill="none" className="sf-ants" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+                <polygon points={pts} fill="none" stroke="white" strokeWidth={4} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+                <polygon points={pts} fill="none" className="sf-ring" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
               </svg>
             )
           })()}
