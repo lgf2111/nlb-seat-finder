@@ -25,8 +25,13 @@ const span = (r: Run) => `${hh(HOURS[r.start])}–${hh(HOURS[r.start] + r.len)}`
 // red (1h) to green (all day); grey when fully booked
 // One emerald hue: pale for an hour or two, deep for free all day; light grey when fully booked.
 const color = (len: number, alpha = 1) => len ? `oklch(${0.86 - 0.24 * len / HOURS.length} ${0.08 + 0.06 * len / HOURS.length} 162 / ${alpha})` : `oklch(0.84 0.01 250 / ${alpha})`
-// Seat fill: one column per hour, left to right; free hours in the seat's usual shade, booked ones grey.
-const hourFill = (a: boolean[], len: number) => `linear-gradient(to right, ${HOURS.map((_, i) => `${color(a[i] ? len : 0)} ${i * 100 / HOURS.length}% ${(i + 1) * 100 / HOURS.length}%`).join(', ')})`
+// Seat fill: one column per hour of the time filter [from, to), left to right; free hours in the seat's usual shade,
+// booked ones grey, with a faint white line between columns.
+const hourFill = (a: boolean[], len: number, [from, to]: [number, number]) => {
+  const ix = HOURS.flatMap((h, i) => h >= from && h < to ? [i] : []), n = ix.length || 1, w = 100 / n
+  const cols = `linear-gradient(to right, ${ix.map((i, k) => `${color(a[i] ? len : 0)} ${k * w}% ${(k + 1) * w}%`).join(', ')})`
+  return n > 1 ? `repeating-linear-gradient(to right, transparent 0 calc(${w}% - .5px), rgb(255 255 255 / .55) calc(${w}% - .5px) ${w}%), ${cols}` : cols
+}
 const ymd = (d: Date) => [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-')
 const dateFor = (day: string) => { const d = new Date(); if (day === 'tomorrow') d.setDate(d.getDate() + 1); return ymd(d) }
 
@@ -288,7 +293,7 @@ export default function App() {
                     <ToggleGroupItem value="map"><MapIcon />Map</ToggleGroupItem>
                   </ToggleGroup>
                   {map
-                    ? <div className="mt-3 overflow-hidden rounded-lg border"><SeatPlan area={a} avail={avail} runs={runs} favs={favs} selected={booking?.seat} onSeat={seat => setBooking({ seat })} /></div>
+                    ? <div className="mt-3 overflow-hidden rounded-lg border"><SeatPlan area={a} avail={avail} range={[from, to]} runs={runs} favs={favs} selected={booking?.seat} onSeat={seat => setBooking({ seat })} /></div>
                     : <div className="grid gap-x-8 sm:grid-cols-2">
                         {g.map(groupRow)}
                         {!g.length && <Empty loaded={!!data} />}
@@ -444,7 +449,7 @@ export default function App() {
             <feMerge><feMergeNode in="b" /><feMergeNode in="line" /><feMergeNode in="SourceGraphic" /></feMerge>
           </filter>
         </svg>
-        {area && <ZoneView area={area} avail={avail} runs={runs} favs={favs} selected={booking?.seat} onClose={() => { setAreaId(null); setBooking(null) }} onSeat={seat => setBooking({ seat })}>{bookUi}</ZoneView>}
+        {area && <ZoneView area={area} avail={avail} range={[from, to]} runs={runs} favs={favs} selected={booking?.seat} onClose={() => { setAreaId(null); setBooking(null) }} onSeat={seat => setBooking({ seat })}>{bookUi}</ZoneView>}
         {!area && bookUi}
         {notice ? <Toast text={notice} onClose={() => { if (notice === updated) seeVersion(); setNotice('') }}
           onClick={notice === updated ? () => { seeVersion(); setNotice(''); setWhatsNew(true) } : undefined} />
@@ -545,8 +550,8 @@ function Floors({ runs, favs, loaded, onZone }: { runs: Map<string, Run>; favs: 
   )
 }
 
-function ZoneView({ area, avail, runs, favs, selected, onClose, onSeat, children }: {
-  area: Area; avail: Avail; runs: Map<string, Run>; favs: Set<string>; selected?: string; onClose: () => void; onSeat: (seat: string) => void; children?: React.ReactNode
+function ZoneView({ area, avail, range, runs, favs, selected, onClose, onSeat, children }: {
+  area: Area; avail: Avail; range: [number, number]; runs: Map<string, Run>; favs: Set<string>; selected?: string; onClose: () => void; onSeat: (seat: string) => void; children?: React.ReactNode
 }) {
   const free = area.seats.filter(s => runs.get(s[0])?.len).length
   return (
@@ -558,7 +563,7 @@ function ZoneView({ area, avail, runs, favs, selected, onClose, onSeat, children
         <DialogDescription className="sr-only">Seat plan. Pick a seat to see its hours and book it below.</DialogDescription>
       </DialogHeader>
         <div className="min-h-0 flex-1 overflow-auto rounded-lg border">
-          <SeatPlan area={area} avail={avail} runs={runs} favs={favs} selected={selected} onSeat={onSeat} />
+          <SeatPlan area={area} avail={avail} range={range} runs={runs} favs={favs} selected={selected} onSeat={onSeat} />
         </div>
         <div className="shrink-0 border-t pt-3">
           {children ?? <p className="py-2 text-center text-sm text-muted-foreground">Tap a seat to see its hours, book it or star it.</p>}
@@ -569,7 +574,7 @@ function ZoneView({ area, avail, runs, favs, selected, onClose, onSeat, children
 }
 
 // The zone's seat plan image with a tappable, colour-coded button per seat.
-function SeatPlan({ area, avail, runs, favs, selected, onSeat }: { area: Area; avail: Avail; runs: Map<string, Run>; favs: Set<string>; selected?: string; onSeat: (seat: string) => void }) {
+function SeatPlan({ area, avail, range, runs, favs, selected, onSeat }: { area: Area; avail: Avail; range: [number, number]; runs: Map<string, Run>; favs: Set<string>; selected?: string; onSeat: (seat: string) => void }) {
   return (
         <div className="relative overflow-hidden bg-white">
           <img src={IMG + area.sp} alt={`${area.name} seat plan`} className="block w-full select-none" draggable={false} />
@@ -583,8 +588,8 @@ function SeatPlan({ area, avail, runs, favs, selected, onSeat }: { area: Area; a
                     className={cn('absolute flex items-center justify-center overflow-hidden text-[10px] font-semibold text-slate-900 transition hover:brightness-110',
                       !SHAPES[name] && '-translate-x-1/2 -translate-y-1/2 rounded-sm border border-white shadow')}
                     style={SHAPES[name]
-                      ? { left: SHAPES[name].box[0] * 100 + '%', top: SHAPES[name].box[1] * 100 + '%', width: SHAPES[name].box[2] * 100 + '%', height: SHAPES[name].box[3] * 100 + '%', clipPath: SHAPES[name].clip, background: hourFill(avail[name] ?? [], r.len) }
-                      : { left: x * 100 + '%', top: y * 100 + '%', width: w * 100 + '%', height: h * 100 + '%', background: hourFill(avail[name] ?? [], r.len) }}>
+                      ? { left: SHAPES[name].box[0] * 100 + '%', top: SHAPES[name].box[1] * 100 + '%', width: SHAPES[name].box[2] * 100 + '%', height: SHAPES[name].box[3] * 100 + '%', clipPath: SHAPES[name].clip, background: hourFill(avail[name] ?? [], r.len, range) }
+                      : { left: x * 100 + '%', top: y * 100 + '%', width: w * 100 + '%', height: h * 100 + '%', background: hourFill(avail[name] ?? [], r.len, range) }}>
                     {name.slice(1)}
                   </button>
                 </TooltipTrigger>
