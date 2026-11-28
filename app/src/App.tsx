@@ -325,8 +325,8 @@ export default function App() {
         <svg width="0" height="0" className="absolute" aria-hidden>
           <filter id="sf-glow"><feGaussianBlur in="SourceGraphic" stdDeviation="4" result="b"><animate attributeName="stdDeviation" values="1.5;3;1.5" dur="3s" repeatCount="indefinite" /></feGaussianBlur><feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge></filter>
           <filter id="sf-seat">
-            <feMorphology in="SourceAlpha" operator="dilate" radius="1" result="d" />
-            <feFlood floodColor="#1e293b" floodOpacity=".7" /><feComposite in2="d" operator="in" result="line" />
+            <feMorphology in="SourceAlpha" operator="dilate" radius="1.5" result="d" />
+            <feFlood floodColor="#1e293b" /><feComposite in2="d" operator="in" result="line" />
             <feDropShadow in="line" dx="0" dy="1" stdDeviation="1" floodOpacity=".25" result="b" />
             <feMerge><feMergeNode in="b" /><feMergeNode in="line" /><feMergeNode in="SourceGraphic" /></feMerge>
           </filter>
