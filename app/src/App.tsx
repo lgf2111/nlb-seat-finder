@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { CalendarDays, ChevronDown, Clock, ChevronsUp, List, LogIn, LogOut, Map as MapIcon, RefreshCw, Settings as Gear, UserPlus, UserRound, Users, X } from 'lucide-react'
+import { ArrowUpDown, CalendarDays, ChevronDown, Clock, ChevronsUp, List, LogIn, LogOut, Map as MapIcon, RefreshCw, Settings as Gear, UserPlus, UserRound, Users, X } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -51,8 +51,8 @@ const loadScan = (date: string): Scan | null => {
   try { const d = JSON.parse(localStorage.getItem(SCAN + date) || 'null'); return d && Date.now() - d.at < TTL ? d : null } catch { return null }
 }
 // User settings. nav 'auto' = bottom bar on phones (thumb reach), top bar from sm up.
-type Settings = { nav: 'auto' | 'top' | 'bottom'; view: 'map' | 'list'; people: number }
-const SETTINGS = 'sfSettings', DEFAULTS: Settings = { nav: 'auto', view: 'map', people: 1 }
+type Settings = { nav: 'auto' | 'top' | 'bottom'; view: 'map' | 'list'; people: number; lowFirst: boolean }
+const SETTINGS = 'sfSettings', DEFAULTS: Settings = { nav: 'auto', view: 'map', people: 1, lowFirst: false }
 const loadSettings = (): Settings => { try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(SETTINGS) || '{}') } } catch { return DEFAULTS } }
 const saveSettings = (s: Settings) => { try { localStorage.setItem(SETTINGS, JSON.stringify(s)) } catch { /* storage blocked */ } }
 const NAV = {
@@ -161,10 +161,17 @@ export default function App() {
   const setZoneMap = (id: number, on: boolean) => setZoneMaps(m => { const n = new Set(m); if (on) n.add(id); else n.delete(id); return n })
   const zoneList = (
     <div className="space-y-6">
-      {LEVELS.map(level => (
+      {/* Level order, remembered: highest first (default) or lowest first; zones within a level follow. */}
+      <div className="-mb-4 flex justify-end">
+        <Button variant="outline" size="sm" onClick={() => setSettings({ ...settings, lowFirst: !settings.lowFirst })}
+          aria-label={`Showing ${settings.lowFirst ? 'lowest' : 'highest'} level first. Reverse order`}>
+          <ArrowUpDown />{settings.lowFirst ? 'Level 1 → 3' : 'Level 3 → 1'}
+        </Button>
+      </div>
+      {(settings.lowFirst ? [...LEVELS].reverse() : LEVELS).map(level => (
         <section key={level} className="space-y-2">
           <h2 className="px-1 text-sm font-semibold uppercase tracking-wider text-muted-foreground">Level {level}</h2>
-          {ZONES_DESC.filter(a => a.level === level).map(a => {
+          {(settings.lowFirst ? [...ZONES_DESC].reverse() : ZONES_DESC).filter(a => a.level === level).map(a => {
             const g = byZone.get(a.id)!
             const n = a.seats.filter(s => runs.get(s[0])?.len).length
             const map = zoneMaps.has(a.id)
