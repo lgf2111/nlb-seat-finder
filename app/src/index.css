@@ -136,6 +136,6 @@
 body > #app-root, body > ui-alert { display: none !important; }
 
 /* Tilted floor stack on the home page; the hovered floor rises above its neighbours. */
-.floor { transform: perspective(2000px) rotateX(40deg) rotateZ(-7deg); transition: transform .35s ease; }
+.floor { transform: perspective(2000px) rotateX(40deg) rotateZ(-7deg) scale(.9); transition: transform .35s ease; }
 .floor-row:hover { z-index: 20 !important; }
-.floor-row:hover .floor { transform: perspective(2000px) rotateX(40deg) rotateZ(-7deg) translateZ(30px); }
+.floor-row:hover .floor { transform: perspective(2000px) rotateX(40deg) rotateZ(-7deg) scale(.9) translateZ(30px); }

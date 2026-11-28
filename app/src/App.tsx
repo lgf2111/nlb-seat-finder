@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, CalendarDays, List, LogIn, LogOut, Map as MapIcon, RefreshCw, Settings as Gear, UserPlus, UserRound, Users, X } from 'lucide-react'
+import { CalendarDays, List, LogIn, LogOut, Map as MapIcon, RefreshCw, Settings as Gear, UserPlus, UserRound, Users, X } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -119,7 +119,7 @@ export default function App() {
   const noneFree = !!data && ![...runs.values()].some(r => r.len)
   const area = WRL_AREAS.find(a => a.id === areaId)
 
-  const openSeat = (b: Booking) => { setAreaId(AREA_OF.get(b.seat)!.id); setBooking(b) }
+  const openSeat = (b: Booking) => setBooking(b)
 
   const onBooked = (b: Booking, start: number, hours: number) => {
     setBooking(null)
@@ -167,7 +167,7 @@ export default function App() {
             </Select>
             <Button variant="outline" size="sm" onClick={() => setView(v => v === 'map' ? 'list' : 'map')}
               aria-label={`Showing ${view}. Switch to ${view === 'map' ? 'list' : 'map'}`} title={view === 'map' ? 'List view' : 'Map view'}>
-              {view === 'map' ? <List /> : <MapIcon />}<span className="hidden sm:inline">{view === 'map' ? 'List' : 'Map'}</span>
+              {view === 'map' ? <List /> : <MapIcon />}{view === 'map' ? 'List' : 'Map'}
             </Button>
             <Button variant={showSettings ? 'secondary' : 'ghost'} size="icon-sm" className="ml-auto sm:ml-0" onClick={() => setShowSettings(s => !s)} aria-label="Settings" aria-pressed={showSettings}>
               <Gear />
@@ -180,7 +180,7 @@ export default function App() {
               <RefreshCw className={cn(progress != null && 'animate-spin')} />
               <span className={cn(progress == null && 'hidden sm:inline')}>{progress != null ? `${progress + 1}/${HOURS.length}` : data ? new Date(data.at).toTimeString().slice(0, 5) : ''}</span>
             </Button>
-            <ProfileMenu current={account?.name} quota={account?.quota} profiles={profiles} />
+            <ProfileMenu current={account?.name} profiles={profiles} />
           </div>
         </header>
 
@@ -200,17 +200,17 @@ export default function App() {
                 </AlertDescription>
               </Alert>
             )}
-            {notice && <Alert><AlertTitle>{notice}</AlertTitle></Alert>}
             {error && <Alert variant="destructive"><AlertTitle>Could not load seats</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
             {noneFree && <Alert><AlertTitle>No free seats on {date}</AlertTitle><AlertDescription>Tomorrow's seats are released at 12:00 noon.</AlertDescription></Alert>}
 
-            {view === 'list' ? best : area
-              ? <ZoneView area={area} avail={avail} runs={runs} onBack={() => setAreaId(null)} onSeat={seat => setBooking({ seat })} />
-              : <Floors runs={runs} loaded={!!data} onZone={setAreaId} />}
+            {view === 'list' ? best : <Floors runs={runs} loaded={!!data} onZone={setAreaId} />}
           </div>
           {view === 'map' && best}
           </>}
         </main>
+
+        {area && <ZoneView area={area} avail={avail} runs={runs} onClose={() => setAreaId(null)} onSeat={seat => setBooking({ seat })} />}
+        {notice && <Toast text={notice} onClose={() => setNotice('')} />}
 
         {booking && (
           <BookDialog key={booking.seat + booking.start} b={booking} area={AREA_OF.get(booking.seat)!} date={date} avail={avail[booking.seat] ?? []}
@@ -295,17 +295,16 @@ function Floors({ runs, loaded, onZone }: { runs: Map<string, Run>; loaded: bool
   )
 }
 
-function ZoneView({ area, avail, runs, onBack, onSeat }: { area: Area; avail: Avail; runs: Map<string, Run>; onBack: () => void; onSeat: (seat: string) => void }) {
+function ZoneView({ area, avail, runs, onClose, onSeat }: { area: Area; avail: Avail; runs: Map<string, Run>; onClose: () => void; onSeat: (seat: string) => void }) {
   const free = area.seats.filter(s => runs.get(s[0])?.len).length
   return (
-    <Card>
-      <CardHeader className="flex flex-row flex-wrap items-center gap-3">
-        <Button variant="ghost" size="sm" onClick={onBack}><ArrowLeft />All floors</Button>
-        <CardTitle className="text-lg">{area.name}</CardTitle>
+    <Dialog open onOpenChange={o => !o && onClose()}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-4xl" onOpenAutoFocus={e => e.preventDefault()}>
+      <DialogHeader className="flex flex-row flex-wrap items-center gap-3 pr-8">
+        <DialogTitle className="text-lg">{area.name}</DialogTitle>
         <Badge variant="secondary">{free}/{area.seats.length} free</Badge>
-        <span className="ml-auto text-xs text-muted-foreground"><span className="sm:hidden">Tap a seat to book</span><span className="hidden sm:inline">Hover a seat for its day, click to book</span></span>
-      </CardHeader>
-      <CardContent>
+        <DialogDescription className="text-xs"><span className="sm:hidden">Tap a seat to book</span><span className="hidden sm:inline">Hover a seat for its day, click to book</span></DialogDescription>
+      </DialogHeader>
         <div className="overflow-x-auto rounded-lg border">
         <div className="relative min-w-[560px] overflow-hidden bg-white">
           <img src={IMG + area.sp} alt={`${area.name} seat plan`} className="block w-full select-none" draggable={false} />
@@ -330,8 +329,19 @@ function ZoneView({ area, avail, runs, onBack, onSeat }: { area: Area; avail: Av
           })}
         </div>
         </div>
-      </CardContent>
-    </Card>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+// Short-lived message at the top of the screen (clear of the bottom nav on phones).
+function Toast({ text, onClose }: { text: string; onClose: () => void }) {
+  useEffect(() => { const t = setTimeout(onClose, 6000); return () => clearTimeout(t) }, [text])
+  return (
+    <div role="status" className="fixed inset-x-3 top-3 z-[60] mx-auto flex max-w-sm items-center gap-2 rounded-lg border bg-popover px-4 py-3 text-sm shadow-lg animate-in fade-in-0 slide-in-from-top-2">
+      <span className="flex-1">{text}</span>
+      <Button variant="ghost" size="icon-xs" aria-label="Dismiss" onClick={onClose}><X /></Button>
+    </div>
   )
 }
 
@@ -416,15 +426,13 @@ function BookDialog({ b, area, date, avail, code, account, rest, onClose, onBook
 }
 
 // Saved accounts: picking one swaps to its saved session and reloads; "+" signs in (a new account, if one is signed in).
-function ProfileMenu({ current, quota, profiles }: { current?: string; quota?: number | null; profiles: string[] }) {
+function ProfileMenu({ current, profiles }: { current?: string; profiles: string[] }) {
   const names = current && !profiles.includes(current) ? [current, ...profiles] : profiles
   const pick = (v: string) => v === current || (v === '+' ? (current ? addAccount(current) : login()) : v === '-' ? logout(current) : switchTo(current, v))
   return (
     <Select value={current ?? ''} onValueChange={pick}>
       <SelectTrigger size="sm" aria-label="Switch profile" className="max-w-40 sm:max-w-none"><UserRound />
-        <SelectValue placeholder={names.length ? 'Profiles' : 'Log in'}>
-          {current}{quota != null && <span className="hidden text-muted-foreground sm:inline">· {quota / 60}h left</span>}
-        </SelectValue>
+        <SelectValue placeholder="Log in">{current}</SelectValue>
       </SelectTrigger>
       <SelectContent position="popper" align="end">
         {names.map(n => <SelectItem key={n} value={n}>{n}</SelectItem>)}
