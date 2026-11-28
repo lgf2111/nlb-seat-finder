@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { CalendarDays, ChevronDown, List, LogIn, LogOut, Map as MapIcon, RefreshCw, Settings as Gear, UserPlus, UserRound, Users, X } from 'lucide-react'
+import { CalendarDays, ChevronDown, ChevronsUp, List, LogIn, LogOut, Map as MapIcon, RefreshCw, Settings as Gear, UserPlus, UserRound, Users, X } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -121,6 +121,9 @@ export default function App() {
   const runs = useMemo(() => new Map(WRL_AREAS.flatMap(a => a.seats.map(s => [s[0], longestRun(avail[s[0]] ?? [])] as const))), [data])
   const byZone = useMemo(() => new Map(WRL_AREAS.map(a => [a.id, groups(a.seats.map(([key, x, y]) => ({ key, x: x * a.w, y: y * a.h })), avail, people)])), [data, people])
   const top = useMemo(() => [...byZone.values()].flat().sort((p, q) => q.run.len - p.run.len).slice(0, 30), [byZone])
+  // Collapsed sidebar: just the best seat (or group) from each zone.
+  const topPerZone = useMemo(() => [...byZone.values()].flatMap(g => g.slice(0, 1)).sort((p, q) => q.run.len - p.run.len), [byZone])
+  const [showAllBest, setShowAllBest] = useState(false)
   const noneFree = !!data && ![...runs.values()].some(r => r.len)
   const area = WRL_AREAS.find(a => a.id === areaId)
 
@@ -181,16 +184,28 @@ export default function App() {
 
   // Map view: a sidebar on the right.
   const best = (
-    <Card className="h-fit lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-auto">
+    <div className="h-fit space-y-2 lg:sticky lg:top-20">
+    {/* Phones: the card peeks above the bottom nav; this nudges people to swipe up to it. */}
+    <button className="mx-auto flex flex-col items-center text-xs text-muted-foreground lg:hidden" aria-label="Scroll to best seats"
+      onClick={e => e.currentTarget.nextElementSibling?.scrollIntoView({ behavior: 'smooth' })}>
+      <ChevronsUp className="sf-nudge size-6 text-primary" />Swipe up for best seats
+    </button>
+    <Card className="lg:max-h-[calc(100vh-6rem)] lg:overflow-auto">
       <CardHeader>
         <CardTitle>{people === 1 ? 'Best seats' : `Best seats for ${people} together`}</CardTitle>
         <CardDescription>Longest free stretch on {date}{people > 1 ? ', seats next to each other' : ''}</CardDescription>
       </CardHeader>
       <CardContent className="grid">
-        {top.map(groupRow)}
+        {(showAllBest ? top : topPerZone).map(groupRow)}
         {!top.length && <Empty loaded={!!data} />}
+        {top.length > topPerZone.length && (
+          <Button variant="ghost" size="sm" className="mt-2" onClick={() => setShowAllBest(v => !v)} aria-expanded={showAllBest}>
+            <ChevronDown className={cn('transition', showAllBest && 'rotate-180')} />{showAllBest ? 'Show one per zone' : `Show all ${top.length}`}
+          </Button>
+        )}
       </CardContent>
     </Card>
+    </div>
   )
 
   // Booking form: inside the zone popup when one is open, else its own dialog.
