@@ -34,15 +34,19 @@ const HourFill = ({ a }: { a: boolean[] }) => {
   return (
     <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden className="pointer-events-none absolute inset-0 size-full">
       {CLOCK.slice(0, 12).map((p, k) => <path key={k} d={`M50 50L${p}L${CLOCK[k + 1]}Z`} fill={wedge(k)} />)}
-      <path d={TICKS} stroke="#fff" strokeOpacity=".6" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+      {/* Ticks fade from solid at the rim to nothing inward. Same id in every seat, but every copy is identical. */}
+      <radialGradient id="sf-tick" gradientUnits="userSpaceOnUse" cx="50" cy="50" r="58">
+        <stop offset=".3" stopColor="#fff" stopOpacity="0" /><stop offset=".85" stopColor="#fff" stopOpacity=".9" />
+      </radialGradient>
+      <path d={TICKS} stroke="url(#sf-tick)" strokeWidth="1" vectorEffect="non-scaling-stroke" />
     </svg>
   )
 }
 // Clock rim points every 30° clockwise from 12 o'clock, far enough out to reach the box corners.
 const CLOCK = Array.from({ length: 13 }, (_, k) => `${(50 + 100 * Math.sin(k * Math.PI / 6)).toFixed(1)} ${(50 - 100 * Math.cos(k * Math.PI / 6)).toFixed(1)}`)
-// Hour ticks only near the rim, like a clock face: each starts 60% of the way from the centre to the box edge.
+// Hour ticks only near the rim, like a clock face: each starts 30% of the way out and fades in towards the edge.
 const TICKS = CLOCK.slice(0, 12).map((p, k) => {
-  const s = Math.sin(k * Math.PI / 6), c = Math.cos(k * Math.PI / 6), r = 0.6 * 50 / Math.max(Math.abs(s), Math.abs(c))
+  const s = Math.sin(k * Math.PI / 6), c = Math.cos(k * Math.PI / 6), r = 0.3 * 50 / Math.max(Math.abs(s), Math.abs(c))
   return `M${(50 + r * s).toFixed(1)} ${(50 - r * c).toFixed(1)}L${p}`
 }).join('')
 const ymd = (d: Date) => [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-')
