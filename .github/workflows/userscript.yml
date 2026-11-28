@@ -23,7 +23,8 @@ jobs:
           cache-dependency-path: app/package-lock.json
       - run: npm ci
       # Release notes for the "Updated" dialog: each recent run's version, commit and head commit message (this run included).
-      - run: gh api "repos/${{ github.repository }}/actions/workflows/userscript.yml/runs?per_page=50" --jq '[.workflow_runs[] | {v: "1.0.\(.run_number)", sha: .head_sha, msg: (.head_commit.message | split("\n")[0])}]' > changes.json
+      - run: |
+          gh api "repos/${{ github.repository }}/actions/workflows/userscript.yml/runs?per_page=50" --jq '[.workflow_runs[] | {v: "1.0.\(.run_number)", sha: .head_sha, msg: (.head_commit.message | split("\n")[0])}]' > changes.json
         env:
           GH_TOKEN: ${{ github.token }}
       - run: npm run build:userscript
