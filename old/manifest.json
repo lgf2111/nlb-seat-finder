@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "NLB Woodlands Seat Finder",
+  "version": "0.1.0",
+  "description": "Seat plan with clickable seats, hourly availability, longest free stretch and side-by-side pairs for Woodlands Library.",
+  "content_scripts": [
+    {
+      "matches": ["https://www.nlb.gov.sg/seatbooking/*"],
+      "js": ["seats.js", "logic.js", "content.js"],
+      "css": ["panel.css"]
+    }
+  ]
+}

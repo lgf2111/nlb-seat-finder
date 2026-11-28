@@ -1,0 +1,30 @@
+{
+  "manifest_version": 3,
+  "name": "NLB Seat Finder",
+  "version": "2.1.0",
+  "description": "Replaces the NLB seat booking page with a floor-plan seat finder for Woodlands Library.",
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.nlb.gov.sg/seatbooking/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "css": [
+        "content.css"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "permissions": [
+    "cookies",
+    "storage"
+  ],
+  "host_permissions": [
+    "https://*.nlb.gov.sg/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  }
+}

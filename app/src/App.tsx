@@ -1,0 +1,423 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { ArrowLeft, CalendarDays, List, LogIn, LogOut, Map as MapIcon, RefreshCw, UserPlus, UserRound, Users } from 'lucide-react'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { LEVEL_PLANS, WRL_AREAS, type Area } from '@/data/wrl'
+import { SHAPES } from '@/data/wrl-shapes'
+import { HOURS, IMG, MAX_HOURS, addAccount, book, canSwitch, getAccount, hh, listProfiles, login, logout, resumeSwitch, saveProfile, scan, switchTo, type Account, type Avail } from '@/lib/nlb'
+import { groups, longestRun, runFrom, type Run } from '@/lib/seat-logic'
+import { cn } from '@/lib/utils'
+
+const LEVELS = [...new Set(WRL_AREAS.map(a => a.level))].sort((a, b) => b - a) // highest on top, Level 1 at the bottom
+const AREA_OF = new Map(WRL_AREAS.flatMap(a => a.seats.map(s => [s[0], a] as const)))
+const zone = (a: Area) => a.name.replace(/^Level \d+ /, '')
+const span = (r: Run) => `${hh(HOURS[r.start])}–${hh(HOURS[r.start] + r.len)}`
+// red (1h) to green (all day); grey when fully booked
+const color = (len: number, alpha = 1) => len ? `oklch(0.72 0.16 ${25 + 120 * len / HOURS.length} / ${alpha})` : `oklch(0.75 0 0 / ${alpha})`
+const ymd = (d: Date) => [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-')
+const dateFor = (day: string) => { const d = new Date(); if (day === 'tomorrow') d.setDate(d.getDate() + 1); return ymd(d) }
+
+// Seats still to book for the rest of the group, each on that person's own account.
+type Pending = { seats: string[]; start: number; hours: number; date: string }
+// rest = the group's other seats, saved as Pending once this one is booked; isPartner = booking pending.seats[0].
+type Booking = { seat: string; start?: number; hours?: number; rest?: string[]; isPartner?: boolean }
+const PENDING = 'sfPendingPartner'
+const PEOPLE = [1, 2, 3, 4]
+const loadPending = (): Pending | null => {
+  try {
+    const p = JSON.parse(localStorage.getItem(PENDING) || 'null')
+    if (p?.seat) p.seats = [p.seat] // saved by the older pair-only version
+    return p && p.date >= dateFor('today') && p.seats?.length ? p : null
+  } catch { return null }
+}
+const savePending = (p: Pending | null) => { try { p?.seats.length ? localStorage.setItem(PENDING, JSON.stringify(p)) : localStorage.removeItem(PENDING) } catch { /* storage blocked */ } }
+
+// Scan results are cached per date, so reloads, profile switches and day toggles don't hit NLB again.
+// Refresh always rescans. shortcut: stale after 10 min; seats booked by others meanwhile show as free until then.
+type Scan = { date: string; at: number; avail: Avail; codes: Record<string, string> }
+const SCAN = 'sfScan:', TTL = 10 * 60e3
+const loadScan = (date: string): Scan | null => {
+  try { const d = JSON.parse(localStorage.getItem(SCAN + date) || 'null'); return d && Date.now() - d.at < TTL ? d : null } catch { return null }
+}
+const saveScan = (d: Scan) => { try { localStorage.setItem(SCAN + d.date, JSON.stringify(d)) } catch { /* storage blocked: no cache */ } }
+
+export default function App() {
+  // Today while the library is open; once it has closed (after the last slot), tomorrow.
+  const [day, setDay] = useState(() => new Date().getHours() > HOURS[HOURS.length - 1] ? 'tomorrow' : 'today')
+  const date = dateFor(day)
+  const [data, setData] = useState<Scan | null>(null)
+  const [progress, setProgress] = useState<number | null>(null)
+  const [error, setError] = useState('')
+  const [nonce, setNonce] = useState(0)
+  const [account, setAccount] = useState<Account>(null)
+  const [areaId, setAreaId] = useState<number | null>(null)
+  const [booking, setBooking] = useState<Booking | null>(null)
+  const [pending, setPending] = useState(loadPending)
+  const [notice, setNotice] = useState('')
+  const [view, setView] = useState('map')
+  const [people, setPeople] = useState(1)
+  const [profiles, setProfiles] = useState<string[]>([])
+
+  // Scan every opening hour for the chosen day; a newer scan makes older results stale.
+  const lastNonce = useRef(nonce)
+  useEffect(() => {
+    const forced = nonce !== lastNonce.current
+    lastNonce.current = nonce
+    setError('')
+    const hit = !forced && loadScan(date)
+    if (hit) return void setData(hit)
+    let stale = false
+    setData(null); setProgress(0)
+    scan(date, i => { if (!stale) setProgress(i) })
+      .then(r => { if (!stale) setData({ date, at: Date.now(), ...r }) }, e => { if (!stale) setError(e.message) })
+      .finally(() => { if (!stale) setProgress(null) })
+    return () => { stale = true }
+  }, [date, nonce])
+
+  // Coming back from NLB sign-in (?code=...), the session can take a few seconds to appear.
+  const refreshAccount = () => getAccount().catch(() => null).then(setAccount)
+  useEffect(() => {
+    let tries = new URLSearchParams(location.search).has('code') ? 10 : 1, t = 0
+    const poll = async () => {
+      const a = await getAccount().catch(() => null)
+      setAccount(a)
+      if (!a && --tries > 0) return void (t = window.setTimeout(poll, 1000))
+      const expired = await resumeSwitch(!!a)
+      if (expired) setNotice(`${expired}'s saved session expired. Sign in again to save it.`)
+      if (a) await saveProfile(a.name)
+      setProfiles(await listProfiles())
+    }
+    poll()
+    return () => clearTimeout(t)
+  }, [])
+
+  useEffect(() => { if (data) saveScan(data) }, [data]) // also keeps our own bookings in the cache
+
+  const avail = data?.avail ?? {}
+  const runs = useMemo(() => new Map(WRL_AREAS.flatMap(a => a.seats.map(s => [s[0], longestRun(avail[s[0]] ?? [])] as const))), [data])
+  const top = useMemo(() => WRL_AREAS.flatMap(a => groups(a.seats.map(([key, x, y]) => ({ key, x: x * a.w, y: y * a.h })), avail, people))
+    .sort((p, q) => q.run.len - p.run.len).slice(0, 30), [data, people])
+  const noneFree = !!data && ![...runs.values()].some(r => r.len)
+  const area = WRL_AREAS.find(a => a.id === areaId)
+
+  const openSeat = (b: Booking) => { setAreaId(AREA_OF.get(b.seat)!.id); setBooking(b) }
+
+  const onBooked = (b: Booking, start: number, hours: number) => {
+    setBooking(null)
+    setNotice(`Booked ${b.seat}, ${span({ start, len: hours })} on ${date}.`)
+    setData(d => d && { ...d, avail: { ...d.avail, [b.seat]: d.avail[b.seat].map((v, i) => v && (i < start || i >= start + hours)) } })
+    refreshAccount()
+    if (b.isPartner && pending) { const p = { ...pending, seats: pending.seats.slice(1) }; savePending(p); setPending(p.seats.length ? p : null) }
+  }
+
+  // Map view: a sidebar on the right. List view: the whole page, in columns.
+  const best = (
+    <Card className={cn(view === 'map' && 'h-fit lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-auto')}>
+      <CardHeader>
+        <CardTitle>{people === 1 ? 'Best seats' : `Best seats for ${people} together`}</CardTitle>
+        <CardDescription>Longest free stretch on {date}{people > 1 ? ', seats next to each other' : ''}</CardDescription>
+      </CardHeader>
+      <CardContent className={cn('grid gap-x-8', view === 'list' && 'sm:grid-cols-2 lg:grid-cols-3')}>
+        {top.map(g => (
+          <Row key={g.seats.join()} title={g.seats.join(' + ')} sub={zone(AREA_OF.get(g.seats[0])!) + (people > 1 ? ' · book together' : '')} run={g.run}
+            onClick={() => openSeat({ seat: g.seats[0], start: g.run.start, hours: Math.min(g.run.len, MAX_HOURS), rest: g.seats.slice(1) })} />
+        ))}
+        {!top.length && <Empty loaded={!!data} />}
+      </CardContent>
+    </Card>
+  )
+
+  return (
+    <TooltipProvider delayDuration={100}>
+      <div className="min-h-screen bg-muted/40 font-sans text-foreground antialiased">
+        <header className="sticky top-0 z-30 border-b bg-background/85 backdrop-blur">
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-2 px-3 py-2 sm:gap-3 sm:px-4 sm:py-3">
+            <button className="mr-auto text-left" onClick={() => setAreaId(null)}>
+              <div className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Seat Finder</div>
+              <div className="text-base font-semibold leading-tight sm:text-lg">Woodlands Library</div>
+            </button>
+            {/* What to show: day, group size, view. */}
+            <div className="order-last flex w-full items-center gap-2 sm:order-none sm:w-auto sm:gap-3">
+            <Button variant="outline" size="sm" className="w-28" onClick={() => setDay(d => d === 'today' ? 'tomorrow' : 'today')}
+              aria-label={`Showing ${day}, ${date}. Switch day`} title={date}>
+              <CalendarDays />{day === 'today' ? 'Today' : 'Tomorrow'}
+            </Button>
+            <Select value={String(people)} onValueChange={v => setPeople(+v)}>
+              <SelectTrigger size="sm" aria-label="People booking together"><Users /><SelectValue /></SelectTrigger>
+              <SelectContent>{PEOPLE.map(n => <SelectItem key={n} value={String(n)}>{n === 1 ? 'Just me' : `${n} together`}</SelectItem>)}</SelectContent>
+            </Select>
+            <ToggleGroup type="single" variant="outline" size="sm" value={view} onValueChange={v => v && setView(v)}>
+              <ToggleGroupItem value="map" aria-label="Map view"><MapIcon /></ToggleGroupItem>
+              <ToggleGroupItem value="list" aria-label="List view"><List /></ToggleGroupItem>
+            </ToggleGroup>
+            </div>
+            <div className="mx-1 hidden h-6 w-px bg-border sm:block" />
+            {/* Data freshness, then who is signed in. */}
+            <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => setNonce(n => n + 1)} disabled={progress != null}
+              title="Refresh seats. Shows when they were last checked.">
+              <RefreshCw className={cn(progress != null && 'animate-spin')} />
+              <span className={cn(progress == null && 'hidden sm:inline')}>{progress != null ? `${progress + 1}/${HOURS.length}` : data ? new Date(data.at).toTimeString().slice(0, 5) : ''}</span>
+            </Button>
+            {account
+              ? <ProfileMenu current={account.name} quota={account.quota} profiles={profiles} />
+              : <>
+                {profiles.length > 0 && <ProfileMenu profiles={profiles} />}
+                <Button size="sm" onClick={login}><LogIn />Log in</Button>
+              </>}
+          </div>
+        </header>
+
+        <main className={cn('mx-auto grid max-w-7xl gap-4 px-3 py-4 sm:gap-6 sm:px-4 sm:py-6', view === 'map' && 'lg:grid-cols-[1fr_340px]')}>
+          <div className="min-w-0 space-y-4">
+            {pending && (
+              <Alert>
+                <Users />
+                <AlertTitle>Group seat{pending.seats.length > 1 ? 's' : ''} {pending.seats.join(', ')}, {span({ start: pending.start, len: pending.hours })} on {pending.date}</AlertTitle>
+                <AlertDescription className="flex flex-wrap items-center gap-2">
+                  <span>Switch to the next person's profile, then book {pending.seats[0]}.</span>
+                  {pending.date === date && <Button size="xs" onClick={() => openSeat({ seat: pending.seats[0], start: pending.start, hours: pending.hours, isPartner: true })}>Book {pending.seats[0]}</Button>}
+                  <ProfileMenu current={account?.name} profiles={profiles} />
+                  <Button size="xs" variant="ghost" onClick={() => { savePending(null); setPending(null) }}>Dismiss</Button>
+                </AlertDescription>
+              </Alert>
+            )}
+            {notice && <Alert><AlertTitle>{notice}</AlertTitle></Alert>}
+            {error && <Alert variant="destructive"><AlertTitle>Could not load seats</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
+            {noneFree && <Alert><AlertTitle>No free seats on {date}</AlertTitle><AlertDescription>Tomorrow's seats are released at 12:00 noon.</AlertDescription></Alert>}
+
+            {view === 'list' ? best : area
+              ? <ZoneView area={area} avail={avail} runs={runs} onBack={() => setAreaId(null)} onSeat={seat => setBooking({ seat })} />
+              : <Floors runs={runs} loaded={!!data} onZone={setAreaId} />}
+          </div>
+          {view === 'map' && best}
+        </main>
+
+        {booking && (
+          <BookDialog key={booking.seat + booking.start} b={booking} area={AREA_OF.get(booking.seat)!} date={date} avail={avail[booking.seat] ?? []}
+            code={data?.codes[booking.seat]} account={account} rest={booking.rest}
+            onClose={() => setBooking(null)}
+            onBooked={(start, hours) => {
+              onBooked(booking, start, hours)
+              if (booking.rest?.length) { const p = { seats: booking.rest, start, hours, date }; savePending(p); setPending(p) }
+            }} />
+        )}
+      </div>
+    </TooltipProvider>
+  )
+}
+
+function Row({ title, sub, run, onClick }: { title: string; sub: string; run: Run; onClick: () => void }) {
+  return (
+    <button onClick={onClick} className="flex w-full items-center gap-3 border-b py-2 text-left transition-colors hover:bg-muted/60">
+      <span className="size-2.5 shrink-0 rounded-full" style={{ background: color(run.len) }} />
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-medium">{title}</span>
+        <span className="block text-xs text-muted-foreground">{sub}</span>
+      </span>
+      <span className="text-right text-xs tabular-nums">
+        <span className="block font-medium">{run.len}h</span>
+        <span className="block text-muted-foreground">{span(run)}</span>
+      </span>
+    </button>
+  )
+}
+
+const Empty = ({ loaded }: { loaded: boolean }) =>
+  <p className="py-6 text-center text-sm text-muted-foreground">{loaded ? 'Nothing free.' : 'Scanning seats…'}</p>
+
+// Home: every level as a tilted plate, highest on top. Zones are tinted by their best free stretch.
+function Floors({ runs, loaded, onZone }: { runs: Map<string, Run>; loaded: boolean; onZone: (id: number) => void }) {
+  return (
+    <div className="flex flex-col items-center pb-10 pt-2">
+      {LEVELS.map((lv, i) => {
+        const zones = WRL_AREAS.filter(a => a.level === lv)
+        const free = zones.flatMap(a => a.seats).filter(s => runs.get(s[0])?.len).length
+        return (
+          <div key={lv} className="floor-row relative flex w-full items-center gap-4" style={{ marginTop: i ? -70 : 0, zIndex: LEVELS.length - i }}>
+            <div className="w-20 shrink-0">
+              <div className="text-2xl font-semibold">L{lv}</div>
+              <div className="text-xs text-muted-foreground">{loaded ? `${free} seats free` : 'Scanning…'}</div>
+            </div>
+            <div className="floor w-full max-w-[560px] rounded-2xl border bg-card p-3 shadow-xl">
+              <div className="relative">
+                <img src={IMG + LEVEL_PLANS[lv]} alt={`Level ${lv} floor plan`} className="block w-full select-none rounded-lg" draggable={false} />
+                {/* Zone shapes traced from the markers NLB draws on the plan, so rotated zones line up. */}
+                <svg viewBox="0 0 1 1" preserveAspectRatio="none" className="absolute inset-0 size-full" aria-hidden>
+                  {zones.map(a => (
+                    <polygon key={a.id} points={a.poly.join(' ')} onClick={() => onZone(a.id)}
+                      fill={color(Math.max(0, ...a.seats.map(s => runs.get(s[0])?.len ?? 0)), 0.6)}
+                      stroke="white" strokeWidth={2} vectorEffect="non-scaling-stroke"
+                      className="cursor-pointer transition hover:stroke-foreground" />
+                  ))}
+                </svg>
+                {zones.map(a => {
+                  const n = a.seats.filter(s => runs.get(s[0])?.len).length
+                  const cx = a.poly.reduce((s, p) => s + p[0], 0) / 4, cy = a.poly.reduce((s, p) => s + p[1], 0) / 4
+                  return (
+                    <Tooltip key={a.id}>
+                      <TooltipTrigger asChild>
+                        <button onClick={() => onZone(a.id)} aria-label={`${a.name}, ${n} seats free`}
+                          className="absolute -translate-1/2 whitespace-nowrap rounded-full border bg-background px-1.5 text-[10px] font-semibold leading-4 shadow-sm hover:bg-foreground hover:text-background"
+                          style={{ left: cx * 100 + '%', top: cy * 100 + '%' }}>
+                          {zone(a).replace(/^Zone /, '').replace('Discussion Room', 'Room')} {loaded ? n : '…'}
+                        </button>
+                      </TooltipTrigger>
+                      <TooltipContent>{zone(a)} · {loaded ? `${n} seats free` : 'scanning'}</TooltipContent>
+                    </Tooltip>
+                  )
+                })}
+              </div>
+            </div>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+function ZoneView({ area, avail, runs, onBack, onSeat }: { area: Area; avail: Avail; runs: Map<string, Run>; onBack: () => void; onSeat: (seat: string) => void }) {
+  const free = area.seats.filter(s => runs.get(s[0])?.len).length
+  return (
+    <Card>
+      <CardHeader className="flex flex-row flex-wrap items-center gap-3">
+        <Button variant="ghost" size="sm" onClick={onBack}><ArrowLeft />All floors</Button>
+        <CardTitle className="text-lg">{area.name}</CardTitle>
+        <Badge variant="secondary">{free}/{area.seats.length} free</Badge>
+        <span className="ml-auto text-xs text-muted-foreground"><span className="sm:hidden">Tap a seat to book</span><span className="hidden sm:inline">Hover a seat for its day, click to book</span></span>
+      </CardHeader>
+      <CardContent>
+        <div className="overflow-x-auto rounded-lg border">
+        <div className="relative min-w-[560px] overflow-hidden bg-white">
+          <img src={IMG + area.sp} alt={`${area.name} seat plan`} className="block w-full select-none" draggable={false} />
+          {area.seats.map(([name, x, y, w, h]) => {
+            const r = runs.get(name)!
+            return (
+              <Tooltip key={name}>
+                <TooltipTrigger asChild>
+                  <button onClick={() => r.len && onSeat(name)} aria-disabled={!r.len} aria-label={`${name}, ${r.len ? r.len + 'h free' : 'fully booked'}`}
+                    className={cn('absolute flex items-center justify-center overflow-hidden text-[10px] font-semibold text-white transition hover:z-10 hover:scale-110',
+                      !SHAPES[name] && '-translate-x-1/2 -translate-y-1/2 rounded-sm border border-white shadow',
+                      !r.len && 'cursor-not-allowed')}
+                    style={SHAPES[name]
+                      ? { left: SHAPES[name].box[0] * 100 + '%', top: SHAPES[name].box[1] * 100 + '%', width: SHAPES[name].box[2] * 100 + '%', height: SHAPES[name].box[3] * 100 + '%', clipPath: SHAPES[name].clip, background: color(r.len) }
+                      : { left: x * 100 + '%', top: y * 100 + '%', width: w * 100 + '%', height: h * 100 + '%', background: color(r.len) }}>
+                    {name.slice(1)}
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent><HourStrip name={name} a={avail[name] ?? []} /></TooltipContent>
+              </Tooltip>
+            )
+          })}
+        </div>
+        </div>
+      </CardContent>
+    </Card>
+  )
+}
+
+function HourStrip({ name, a }: { name: string; a: boolean[] }) {
+  const r = longestRun(a)
+  return (
+    <div className="space-y-1.5 py-0.5">
+      <div className="font-medium">{name} · {r.len ? `best ${span(r)}` : 'fully booked'}</div>
+      <div className="flex gap-0.5">
+        {HOURS.map((h, i) => (
+          <div key={h} className="flex flex-col items-center gap-0.5">
+            <div className={cn('h-4 w-5 rounded-sm', a[i] ? 'bg-emerald-400' : 'bg-muted-foreground/30')} />
+            <span className="text-[9px] tabular-nums opacity-70">{h}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function BookDialog({ b, area, date, avail, code, account, rest, onClose, onBooked }: {
+  b: Booking; area: Area; date: string; avail: boolean[]; code?: string; account: Account; rest?: string[]
+  onClose: () => void; onBooked: (start: number, hours: number) => void
+}) {
+  const starts = HOURS.map((_, i) => i).filter(i => avail[i])
+  const [start, setStart] = useState(b.start)
+  const s = start ?? starts[0]
+  const quotaH = account?.quota != null ? Math.floor(account.quota / 60) : MAX_HOURS
+  const maxH = s == null ? 0 : Math.min(MAX_HOURS, area.maxMins / 60, quotaH, runFrom(avail, s))
+  const [hours, setHours] = useState(b.hours ?? MAX_HOURS)
+  const h = Math.min(hours, maxH)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+
+  const submit = async () => {
+    if (s == null || !code) return
+    setBusy(true); setErr('')
+    const e = await book(area.id, code, date, HOURS[s], h)
+    setBusy(false)
+    if (e) setErr(e)
+    else onBooked(s, h)
+  }
+
+  return (
+    <Dialog open onOpenChange={o => !o && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Book {b.seat}{rest?.length ? ` (then ${rest.join(', ')} for the others)` : ''}</DialogTitle>
+          <DialogDescription>{area.name} · {date}</DialogDescription>
+        </DialogHeader>
+        <HourStrip name={b.seat} a={avail} />
+        {starts.length ? (
+          <div className="grid grid-cols-2 gap-3">
+            <label className="space-y-1.5 text-sm font-medium">
+              <span>Start</span>
+              <Select value={s != null ? String(s) : undefined} onValueChange={v => setStart(+v)}>
+                <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                <SelectContent>{starts.map(i => <SelectItem key={i} value={String(i)}>{hh(HOURS[i])}</SelectItem>)}</SelectContent>
+              </Select>
+            </label>
+            <label className="space-y-1.5 text-sm font-medium">
+              <span>Duration</span>
+              <Select value={String(h)} onValueChange={v => setHours(+v)} disabled={!maxH}>
+                <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                <SelectContent>{Array.from({ length: maxH }, (_, i) => i + 1).map(n => <SelectItem key={n} value={String(n)}>{n} hour{n > 1 ? 's' : ''}</SelectItem>)}</SelectContent>
+              </Select>
+            </label>
+          </div>
+        ) : <p className="text-sm text-muted-foreground">This seat has no free hours on {date}.</p>}
+        {s != null && h > 0 && <p className="text-sm">{hh(HOURS[s])} – {hh(HOURS[s] + h)}{rest?.length ? `. ${rest.join(', ')} ${rest.length > 1 ? 'are' : 'is'} saved to book next, each on that person's account.` : ''}</p>}
+        {account?.quota === 0 && <p className="text-sm text-destructive">This account has used today's 4 hours.</p>}
+        {err && <p className="text-sm text-destructive">Failed: {err}</p>}
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          {account
+            ? <Button onClick={submit} disabled={busy || !h || !code}>{busy ? 'Booking…' : 'Book'}</Button>
+            : <Button onClick={login}><LogIn />Log in to book</Button>}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+// Saved accounts: picking one swaps to its saved session and reloads; "Add account" signs in a new one.
+function ProfileMenu({ current, quota, profiles }: { current?: string; quota?: number | null; profiles: string[] }) {
+  const names = current && !profiles.includes(current) ? [current, ...profiles] : profiles
+  const pick = (v: string) => v === current || (v === '+' ? addAccount(current) : v === '-' ? logout(current) : switchTo(current, v))
+  return (
+    <Select value={current ?? ''} onValueChange={pick}>
+      <SelectTrigger size="sm" aria-label="Switch profile" className="max-w-40 sm:max-w-none"><UserRound />
+        <SelectValue placeholder="Profiles">
+          {current}{quota != null && <span className="hidden text-muted-foreground sm:inline">· {quota / 60}h left</span>}
+        </SelectValue>
+      </SelectTrigger>
+      <SelectContent position="popper" align="end">
+        {names.map(n => <SelectItem key={n} value={n}>{n}</SelectItem>)}
+        <SelectSeparator />
+        {canSwitch && <SelectItem value="+"><UserPlus />Add account</SelectItem>}
+        {current && <SelectItem value="-"><LogOut />Log out</SelectItem>}
+      </SelectContent>
+    </Select>
+  )
+}

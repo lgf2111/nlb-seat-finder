@@ -1,0 +1,24 @@
+// Wraps the built content.js + content.css into ../dist/nlb-seat-finder.user.js for iPhone (Userscripts app).
+// VERSION comes from CI (one bump per push), so userscript managers see each push as an update.
+import { readFileSync, writeFileSync } from 'node:fs'
+
+const dist = new URL('../../dist/', import.meta.url)
+const url = 'https://raw.githubusercontent.com/lgf2111/nlb-seat-finder/userscript/nlb-seat-finder.user.js'
+const css = readFileSync(new URL('content.css', dist), 'utf8')
+const js = readFileSync(new URL('content.js', dist), 'utf8')
+
+writeFileSync(new URL('nlb-seat-finder.user.js', dist), `// ==UserScript==
+// @name         NLB Seat Finder
+// @namespace    https://github.com/lgf2111/nlb-seat-finder
+// @version      ${process.env.VERSION || '0.0.0'}
+// @description  Floor-plan seat finder for Woodlands Library on the NLB seat booking page.
+// @match        https://www.nlb.gov.sg/seatbooking/*
+// @run-at       document-idle
+// @inject-into  page
+// @grant        none
+// @updateURL    ${url}
+// @downloadURL  ${url}
+// ==/UserScript==
+// Adopted sheet, like the extension's manifest CSS: not in document.styleSheets, so main.tsx leaves it on.
+{ const s = new CSSStyleSheet(); s.replaceSync(${JSON.stringify(css)}); document.adoptedStyleSheets = [...document.adoptedStyleSheets, s] }
+${js}`)
