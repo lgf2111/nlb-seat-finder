@@ -152,7 +152,7 @@ export default function App() {
   }
 
   const groupRow = (g: Group) => (
-    <Row key={g.seats.join()} title={g.seats.join(' + ')} sub={zone(AREA_OF.get(g.seats[0])!) + (people > 1 ? ' · book together' : '')} run={g.run}
+    <Row key={g.seats.join()} title={g.seats.join(' + ')} sub={AREA_OF.get(g.seats[0])!.name + (people > 1 ? ' · book together' : '')} run={g.run}
       onClick={() => openSeat({ seat: g.seats[0], start: g.run.start, hours: Math.min(g.run.len, MAX_HOURS), rest: g.seats.slice(1) })} />
   )
 
