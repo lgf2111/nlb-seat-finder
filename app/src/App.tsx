@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { CalendarDays, ChevronDown, ChevronsUp, List, LogIn, LogOut, Map as MapIcon, RefreshCw, Settings as Gear, UserPlus, UserRound, Users, X } from 'lucide-react'
+import { CalendarDays, ChevronDown, Clock, ChevronsUp, List, LogIn, LogOut, Map as MapIcon, RefreshCw, Settings as Gear, UserPlus, UserRound, Users, X } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -20,6 +20,7 @@ const AREA_OF = new Map(WRL_AREAS.flatMap(a => a.seats.map(s => [s[0], a] as con
 const zone = (a: Area) => a.name.replace(/^Level \d+ /, '')
 // List view order: top floor first, then zones from last letter to first (Zone P ... Zone A).
 const ZONES_DESC = [...WRL_AREAS].sort((a, b) => b.level - a.level || zone(b).localeCompare(zone(a)))
+const CLOSE = HOURS[HOURS.length - 1] + 1 // closing time: the last slot ends here
 const span = (r: Run) => `${hh(HOURS[r.start])}–${hh(HOURS[r.start] + r.len)}`
 // red (1h) to green (all day); grey when fully booked
 // One emerald hue: pale for an hour or two, deep for free all day; light grey when fully booked.
@@ -117,14 +118,27 @@ export default function App() {
 
   useEffect(() => { if (data) saveScan(data) }, [data]) // also keeps our own bookings in the cache
 
-  const avail = data?.avail ?? {}
-  const runs = useMemo(() => new Map(WRL_AREAS.flatMap(a => a.seats.map(s => [s[0], longestRun(avail[s[0]] ?? [])] as const))), [data])
-  const byZone = useMemo(() => new Map(WRL_AREAS.map(a => [a.id, groups(a.seats.map(([key, x, y]) => ({ key, x: x * a.w, y: y * a.h })), avail, people)])), [data, people])
+  // Time filter: only hours inside [from, to) count as free everywhere (runs, colours, best seats, booking).
+  const [from, setFrom] = useState(HOURS[0])
+  const [to, setTo] = useState(CLOSE)
+  const avail = useMemo(() => Object.fromEntries(Object.entries(data?.avail ?? {}).map(([k, a]) => [k, a.map((v, i) => v && HOURS[i] >= from && HOURS[i] < to)])), [data, from, to])
+  const runs = useMemo(() => new Map(WRL_AREAS.flatMap(a => a.seats.map(s => [s[0], longestRun(avail[s[0]] ?? [])] as const))), [avail])
+  const byZone = useMemo(() => new Map(WRL_AREAS.map(a => [a.id, groups(a.seats.map(([key, x, y]) => ({ key, x: x * a.w, y: y * a.h })), avail, people)])), [avail, people])
   const top = useMemo(() => [...byZone.values()].flat().sort((p, q) => q.run.len - p.run.len).slice(0, 30), [byZone])
   // Collapsed sidebar: just the best seat (or group) from each zone.
   const topPerZone = useMemo(() => [...byZone.values()].flatMap(g => g.slice(0, 1)).sort((p, q) => q.run.len - p.run.len), [byZone])
   const [showAllBest, setShowAllBest] = useState(false)
   const noneFree = !!data && ![...runs.values()].some(r => r.len)
+  // Phones: the swipe hint is pinned above the bottom nav until the Best seats card scrolls into view.
+  const bestRef = useRef<HTMLDivElement>(null)
+  const [bestSeen, setBestSeen] = useState(false)
+  useEffect(() => {
+    const el = bestRef.current
+    if (!el) return
+    const io = new IntersectionObserver(([e]) => setBestSeen(e.isIntersecting), { rootMargin: '0px 0px -40% 0px' }) // seen = card top in the upper 60%
+    io.observe(el)
+    return () => io.disconnect()
+  }, [view, showSettings])
   const area = WRL_AREAS.find(a => a.id === areaId)
 
   const openSeat = (b: Booking) => setBooking(b)
@@ -186,11 +200,12 @@ export default function App() {
   const best = (
     <div className="h-fit space-y-2 lg:sticky lg:top-20">
     {/* Phones: the card peeks above the bottom nav; this nudges people to swipe up to it. */}
-    <button className="mx-auto flex flex-col items-center text-xs text-muted-foreground lg:hidden" aria-label="Scroll to best seats"
-      onClick={e => e.currentTarget.nextElementSibling?.scrollIntoView({ behavior: 'smooth' })}>
+    <button className={cn('fixed inset-x-0 bottom-[calc(var(--sf-nav-b,0px)+0.25rem)] z-50 mx-auto flex w-fit flex-col items-center rounded-full bg-background/85 px-3 pb-1 text-xs text-muted-foreground shadow-sm backdrop-blur transition-opacity lg:hidden',
+      bestSeen && 'pointer-events-none opacity-0')} aria-label="Scroll to best seats" aria-hidden={bestSeen}
+      onClick={() => bestRef.current?.scrollIntoView({ behavior: 'smooth' })}>
       <ChevronsUp className="sf-nudge size-6 text-primary" />Swipe up for best seats
     </button>
-    <Card className="lg:max-h-[calc(100vh-6rem)] lg:overflow-auto">
+    <Card ref={bestRef} className="lg:max-h-[calc(100vh-6rem)] lg:overflow-auto">
       <CardHeader>
         <CardTitle>{people === 1 ? 'Best seats' : `Best seats for ${people} together`}</CardTitle>
         <CardDescription>Longest free stretch on {date}{people > 1 ? ', seats next to each other' : ''}</CardDescription>
@@ -242,18 +257,29 @@ export default function App() {
               <div className="text-base font-semibold leading-tight sm:text-lg">Woodlands Library</div>
             </button>
             {/* What to show: day, group size, view. */}
-            <div className="order-last flex w-full items-center gap-2 sm:order-none sm:w-auto sm:gap-3">
+            <div className="order-last flex w-full items-center gap-1 sm:order-none sm:w-auto sm:gap-3">
             <Button variant="outline" size="sm" className="sm:w-28" onClick={() => setDay(d => d === 'today' ? 'tomorrow' : 'today')}
               aria-label={`Showing ${day}, ${date}. Switch day`} title={date}>
-              <CalendarDays />{day === 'today' ? 'Today' : 'Tomorrow'}
+              <CalendarDays className="hidden sm:block" />{day === 'today' ? 'Today' : 'Tomorrow'}
             </Button>
             <Select value={String(people)} onValueChange={v => setPeople(+v)}>
-              <SelectTrigger size="sm" aria-label="People booking together"><Users /><SelectValue /></SelectTrigger>
+              <SelectTrigger size="sm" className="gap-1 px-2 sm:gap-2 sm:px-3" aria-label="People booking together"><Users /><SelectValue>{/* phones: just the number, to fit the time filter */}<span className="sm:hidden">{people}</span><span className="hidden sm:inline">{people === 1 ? 'Just me' : `${people} together`}</span></SelectValue></SelectTrigger>
               <SelectContent>{PEOPLE.map(n => <SelectItem key={n} value={String(n)}>{n === 1 ? 'Just me' : `${n} together`}</SelectItem>)}</SelectContent>
             </Select>
+            <div className="flex items-center gap-0.5">
+              <Select value={String(from)} onValueChange={v => setFrom(+v)}>
+                <SelectTrigger size="sm" className="gap-1 px-2" aria-label="From time"><Clock className="hidden sm:block" /><SelectValue><span className="sm:hidden">{from}</span><span className="hidden sm:inline">{hh(from)}</span></SelectValue></SelectTrigger>
+                <SelectContent>{HOURS.filter(h => h < to).map(h => <SelectItem key={h} value={String(h)}>{hh(h)}</SelectItem>)}</SelectContent>
+              </Select>
+              <span aria-hidden>–</span>
+              <Select value={String(to)} onValueChange={v => setTo(+v)}>
+                <SelectTrigger size="sm" className="gap-1 px-2" aria-label="To time"><SelectValue><span className="sm:hidden">{to}</span><span className="hidden sm:inline">{hh(to)}</span></SelectValue></SelectTrigger>
+                <SelectContent>{[...HOURS.slice(1), CLOSE].filter(h => h > from).map(h => <SelectItem key={h} value={String(h)}>{hh(h)}</SelectItem>)}</SelectContent>
+              </Select>
+            </div>
             <Button variant="outline" size="sm" onClick={() => setView(v => v === 'map' ? 'list' : 'map')}
               aria-label={`Showing ${view}. Switch to ${view === 'map' ? 'list' : 'map'}`} title={view === 'map' ? 'List view' : 'Map view'}>
-              {view === 'map' ? <List /> : <MapIcon />}{view === 'map' ? 'List' : 'Map'}
+              {view === 'map' ? <List /> : <MapIcon />}<span className="hidden sm:inline">{view === 'map' ? 'List' : 'Map'}</span>
             </Button>
             <Button variant={showSettings ? 'secondary' : 'ghost'} size="icon-sm" className="ml-auto sm:ml-0" onClick={() => setShowSettings(s => !s)} aria-label="Settings" aria-pressed={showSettings}>
               <Gear />
@@ -287,7 +313,7 @@ export default function App() {
               </Alert>
             )}
             {error && <Alert variant="destructive"><AlertTitle>Could not load seats</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
-            {noneFree && <Alert><AlertTitle>No free seats on {date}</AlertTitle><AlertDescription>Tomorrow's seats are released at 12:00 noon.</AlertDescription></Alert>}
+            {noneFree && <Alert><AlertTitle>No free seats on {date}{from > HOURS[0] || to < CLOSE ? `, ${hh(from)}–${hh(to)}` : ''}</AlertTitle><AlertDescription>Tomorrow's seats are released at 12:00 noon.</AlertDescription></Alert>}
 
             {view === 'list' ? zoneList : <Floors runs={runs} loaded={!!data} onZone={setAreaId} />}
           </div>
