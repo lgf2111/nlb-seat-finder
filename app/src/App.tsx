@@ -68,8 +68,8 @@ const loadScan = (date: string): Scan | null => {
 }
 // User settings. nav 'auto' = bottom bar on phones (thumb reach), top bar from sm up.
 // favs = favourite seats as typed, e.g. "S1-S12, S20".
-type Settings = { nav: 'auto' | 'top' | 'bottom'; view: 'map' | 'list'; people: number; lowFirst: boolean; favs: string; zoneView: 'map' | 'list'; theme: 'system' | 'light' | 'dark' }
-const SETTINGS = 'sfSettings', DEFAULTS: Settings = { nav: 'auto', view: 'map', people: 1, lowFirst: false, favs: '', zoneView: 'map', theme: 'system' }
+type Settings = { nav: 'auto' | 'top' | 'bottom'; view: 'map' | 'list'; people: number; lowFirst: boolean; favs: string; zoneView: 'map' | 'list'; theme: 'system' | 'light' | 'dark'; shareTip: boolean }
+const SETTINGS = 'sfSettings', DEFAULTS: Settings = { nav: 'auto', view: 'map', people: 1, lowFirst: false, favs: '', zoneView: 'map', theme: 'system', shareTip: true }
 const loadSettings = (): Settings => { try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(SETTINGS) || '{}') } } catch { return DEFAULTS } }
 const saveSettings = (s: Settings) => { try { localStorage.setItem(SETTINGS, JSON.stringify(s)) } catch { /* storage blocked */ } }
 const NAV = {
@@ -91,6 +91,16 @@ const updated = (() => {
     return old && old !== __VERSION__ && __VERSION__ !== '0.0.0' && window === window.top ? `Updated from ${old} to ${__VERSION__}. Tap to see what's new.` : ''
   } catch { return '' }
 })()
+
+// Newest published version, from the userscript branch (GitHub Pages). NLB's CSP blocks page fetches to other sites,
+// so the userscript uses its manager's GM.xmlHttpRequest; the plain fetch is for managers without it.
+const SITE = 'https://nlb.leeguanfeng.com'
+declare const GM: any
+const latestVersion = (): Promise<string> => {
+  const url = SITE + '/version.txt'
+  if (typeof GM !== 'undefined' && GM.xmlHttpRequest) return new Promise(r => GM.xmlHttpRequest({ url, onload: (x: any) => r(x.status === 200 ? x.responseText : ''), onerror: () => r('') }))
+  return fetch(url, { cache: 'no-store' }).then(r => r.ok ? r.text() : '', () => '')
+}
 
 const saveScan = (d: Scan) => { try { localStorage.setItem(SCAN + d.date, JSON.stringify(d)) } catch { /* storage blocked: no cache */ } }
 
@@ -148,6 +158,11 @@ export default function App() {
     return () => clearTimeout(t)
   }, [])
 
+  // Checked on every load; closing the reminder hides it until the next reload.
+  const [update, setUpdate] = useState('')
+  useEffect(() => {
+    if (__VERSION__ !== '0.0.0' && window === window.top) latestVersion().then(v => { if (patch(v.trim()) > patch(__VERSION__)) setUpdate(v.trim()) })
+  }, [])
   useEffect(() => { if (data) saveScan(data) }, [data]) // also keeps our own bookings in the cache
 
   // Time filter: only hours inside [from, to) count as free everywhere (runs, colours, best seats, booking).
@@ -182,7 +197,7 @@ export default function App() {
   const openSeat = (b: Booking) => setBooking(b)
   // iPhone share sheet (Messages etc.); desktop Chrome has no share sheet everywhere, so copy instead.
   const share = async (p: Pending, seat: string) => {
-    const url = shareLink(p, seat), text = `Book ${seat}, ${span({ start: p.start, len: p.hours })} on ${p.date}`
+    const url = shareLink(p, seat), text = `Book ${seat}, ${span({ start: p.start, len: p.hours })} on ${p.date}` + (settings.shareTip ? `\n\nThe link needs NLB Seat Finder. Install it from ${SITE} first, or it opens NLB's normal page.` : '')
     if (navigator.share) return navigator.share({ text, url }).catch(() => {})
     await navigator.clipboard.writeText(url).then(() => setNotice(`Link for ${seat} copied.`), () => setNotice(url))
   }
@@ -420,8 +435,9 @@ export default function App() {
         </svg>
         {area && <ZoneView area={area} avail={avail} runs={runs} favs={favs} selected={booking?.seat} onClose={() => { setAreaId(null); setBooking(null) }} onSeat={seat => setBooking({ seat })}>{bookUi}</ZoneView>}
         {!area && bookUi}
-        {notice && <Toast text={notice} onClose={() => { if (notice === updated) seeVersion(); setNotice('') }}
-          onClick={notice === updated ? () => { seeVersion(); setNotice(''); setWhatsNew(true) } : undefined} />}
+        {notice ? <Toast text={notice} onClose={() => { if (notice === updated) seeVersion(); setNotice('') }}
+          onClick={notice === updated ? () => { seeVersion(); setNotice(''); setWhatsNew(true) } : undefined} />
+          : update && <Toast stay text={`Version ${update} is out (you have ${__VERSION__}). Tap to update.`} onClose={() => setUpdate('')} onClick={() => window.open(SITE, '_blank')} />}
         <WhatsNew open={whatsNew} onClose={() => setWhatsNew(false)} />
       </div>
     </TooltipProvider>
@@ -589,8 +605,8 @@ function SeatPlan({ area, avail, runs, favs, selected, onSeat }: { area: Area; a
 }
 
 // Short-lived message at the top of the screen (clear of the bottom nav on phones).
-function Toast({ text, onClose, onClick }: { text: string; onClose: () => void; onClick?: () => void }) {
-  useEffect(() => { const t = setTimeout(onClose, 6000); return () => clearTimeout(t) }, [text])
+function Toast({ text, onClose, onClick, stay }: { text: string; onClose: () => void; onClick?: () => void; stay?: boolean }) {
+  useEffect(() => { if (stay) return; const t = setTimeout(onClose, 6000); return () => clearTimeout(t) }, [text])
   return (
     <div role="status" className="fixed inset-x-3 top-3 z-[60] mx-auto flex max-w-sm items-center gap-2 rounded-lg border bg-popover px-4 py-3 text-sm shadow-lg animate-in fade-in-0 slide-in-from-top-2">
       {onClick ? <button className="flex-1 text-left" onClick={onClick}>{text}</button> : <span className="flex-1">{text}</span>}
@@ -840,6 +856,7 @@ function SettingsPage({ s, onChange, profiles, current, onRemove, onDone }: {
         {row('Navigation bar', s.nav, v => onChange({ ...s, nav: v as Settings['nav'] }), [['auto', 'Auto (bottom on phones)'], ['top', 'Top'], ['bottom', 'Bottom']])}
         {row('Start in', s.view, v => onChange({ ...s, view: v as Settings['view'] }), [['map', 'Map view'], ['list', 'List view']])}
         {row('Zones in list view show', s.zoneView, v => onChange({ ...s, zoneView: v as Settings['zoneView'] }), [['map', 'Map'], ['list', 'Seat list']])}
+        {row('Shared links', s.shareTip ? 'tip' : 'plain', v => onChange({ ...s, shareTip: v === 'tip' }), [['tip', 'Include install tip'], ['plain', 'Link only']])}
         {row('Usual group size', String(s.people), v => onChange({ ...s, people: +v }), PEOPLE.map(n => [String(n), n === 1 ? 'Just me' : `${n} together`]))}
         <label className="block py-2">
           <span className="flex items-center justify-between text-sm">Favorite seats<span className="text-xs text-muted-foreground">{parseSeats(s.favs).size ? `${[...parseSeats(s.favs)].filter(n => AREA_OF.has(n)).length} seats` : ''}</span></span>

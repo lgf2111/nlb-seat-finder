@@ -16,7 +16,8 @@ writeFileSync(new URL('nlb-seat-finder.user.js', dist), `// ==UserScript==
 // @match        https://www.nlb.gov.sg/seatbooking/*
 // @run-at       document-idle
 // @inject-into  content
-// @grant        none
+// @grant        GM.xmlHttpRequest
+// @connect      nlb.leeguanfeng.com
 // @updateURL    ${url}
 // @downloadURL  ${url}
 // ==/UserScript==
