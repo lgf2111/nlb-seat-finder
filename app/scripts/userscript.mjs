@@ -10,6 +10,7 @@ const js = readFileSync(new URL('content.js', dist), 'utf8')
 writeFileSync(new URL('nlb-seat-finder.user.js', dist), `// ==UserScript==
 // @name         NLB Seat Finder
 // @namespace    https://github.com/lgf2111/nlb-seat-finder
+// @icon         https://raw.githubusercontent.com/lgf2111/nlb-seat-finder/main/app/public/icon128.png
 // @version      ${process.env.VERSION || '0.0.0'}
 // @description  Floor-plan seat finder for Woodlands Library on the NLB seat booking page.
 // @match        https://www.nlb.gov.sg/seatbooking/*
