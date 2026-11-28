@@ -25,9 +25,10 @@ const span = (r: Run) => `${hh(HOURS[r.start])}–${hh(HOURS[r.start] + r.len)}`
 // red (1h) to green (all day); grey when fully booked
 // One emerald hue: pale for an hour or two, deep for free all day; light grey when fully booked.
 const color = (len: number, alpha = 1) => len ? `oklch(${0.86 - 0.24 * len / HOURS.length} ${0.08 + 0.06 * len / HOURS.length} 162 / ${alpha})` : `oklch(0.84 0.01 250 / ${alpha})`
-// Seat fill as a clock face: each opening hour (10:00-20:00) fills its 30° wedge, green if free, grey if booked,
-// past or outside the time filter. 8-10 o'clock is closing time, so always grey. Faint white lines mark the hours.
-const hourFill = (a: boolean[], len: number) => {
+// Seat fill as a clock face, ignoring the time filter: each opening hour (10:00-20:00) fills its 30° wedge, green if free
+// (deeper the more hours the seat is free), grey if booked or past. 8-10 o'clock is closing time, so always grey.
+const hourFill = (a: boolean[]) => {
+  const len = a.filter(Boolean).length
   const wedge = (k: number) => { const i = HOURS.indexOf(k < 8 ? k + 12 : k); return color(i >= 0 && a[i] ? len : 0) }
   const face = Array.from({ length: 12 }, (_, k) => `${wedge(k)} ${k * 30}deg ${(k + 1) * 30}deg`).join(', ')
   return `repeating-conic-gradient(rgb(255 255 255 / .55) 0 1deg, transparent 1deg 30deg), conic-gradient(${face})`
@@ -293,7 +294,7 @@ export default function App() {
                     <ToggleGroupItem value="map"><MapIcon />Map</ToggleGroupItem>
                   </ToggleGroup>
                   {map
-                    ? <div className="mt-3 overflow-hidden rounded-lg border"><SeatPlan area={a} avail={avail} runs={runs} favs={favs} selected={booking?.seat} onSeat={seat => setBooking({ seat })} /></div>
+                    ? <div className="mt-3 overflow-hidden rounded-lg border"><SeatPlan area={a} avail={data?.avail ?? {}} runs={runs} favs={favs} selected={booking?.seat} onSeat={seat => setBooking({ seat })} /></div>
                     : <div className="grid gap-x-8 sm:grid-cols-2">
                         {g.map(groupRow)}
                         {!g.length && <Empty loaded={!!data} />}
@@ -449,7 +450,7 @@ export default function App() {
             <feMerge><feMergeNode in="b" /><feMergeNode in="line" /><feMergeNode in="SourceGraphic" /></feMerge>
           </filter>
         </svg>
-        {area && <ZoneView area={area} avail={avail} runs={runs} favs={favs} selected={booking?.seat} onClose={() => { setAreaId(null); setBooking(null) }} onSeat={seat => setBooking({ seat })}>{bookUi}</ZoneView>}
+        {area && <ZoneView area={area} avail={data?.avail ?? {}} runs={runs} favs={favs} selected={booking?.seat} onClose={() => { setAreaId(null); setBooking(null) }} onSeat={seat => setBooking({ seat })}>{bookUi}</ZoneView>}
         {!area && bookUi}
         {notice ? <Toast text={notice} onClose={() => { if (notice === updated) seeVersion(); setNotice('') }}
           onClick={notice === updated ? () => { seeVersion(); setNotice(''); setWhatsNew(true) } : undefined} />
@@ -588,8 +589,8 @@ function SeatPlan({ area, avail, runs, favs, selected, onSeat }: { area: Area; a
                     className={cn('absolute flex items-center justify-center overflow-hidden font-semibold text-slate-900 transition [container-type:inline-size] hover:brightness-110',
                       !SHAPES[name] && '-translate-x-1/2 -translate-y-1/2 rounded-sm border border-white shadow')}
                     style={SHAPES[name]
-                      ? { left: SHAPES[name].box[0] * 100 + '%', top: SHAPES[name].box[1] * 100 + '%', width: SHAPES[name].box[2] * 100 + '%', height: SHAPES[name].box[3] * 100 + '%', clipPath: SHAPES[name].clip, background: hourFill(avail[name] ?? [], r.len) }
-                      : { left: x * 100 + '%', top: y * 100 + '%', width: w * 100 + '%', height: h * 100 + '%', background: hourFill(avail[name] ?? [], r.len) }}>
+                      ? { left: SHAPES[name].box[0] * 100 + '%', top: SHAPES[name].box[1] * 100 + '%', width: SHAPES[name].box[2] * 100 + '%', height: SHAPES[name].box[3] * 100 + '%', clipPath: SHAPES[name].clip, background: hourFill(avail[name] ?? []) }
+                      : { left: x * 100 + '%', top: y * 100 + '%', width: w * 100 + '%', height: h * 100 + '%', background: hourFill(avail[name] ?? []) }}>
                     {/* Sized to the seat's width so a 3-digit number fits inside the outline. */}
                     <span className="text-[min(10px,28cqw)] leading-none">{name.slice(1)}</span>
                   </button>
