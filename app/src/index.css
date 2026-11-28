@@ -155,5 +155,8 @@ body > #app-root, body > ui-alert { display: none !important; }
 .zone { animation: sf-pulse 3s ease-in-out infinite; }
 .zone-fx { filter: url(#sf-glow); }
 .seat-fx { filter: url(#sf-seat); }
-@media (prefers-reduced-motion: reduce) { .floor, .zone, .sf-fade, .sf-nudge { animation: none; } }
+/* Selected seat: dashes march around its outline. */
+.sf-ants { stroke: var(--color-primary, #0047bb); stroke-width: 2; stroke-dasharray: 3 2; animation: sf-ants .8s linear infinite; }
+@keyframes sf-ants { to { stroke-dashoffset: -5; } }
+@media (prefers-reduced-motion: reduce) { .floor, .zone, .sf-fade, .sf-nudge, .sf-ants { animation: none; } }
 .floor-row:hover .floor { transform: perspective(2000px) rotateX(40deg) rotateZ(-7deg) scale(.9) translateZ(30px); }

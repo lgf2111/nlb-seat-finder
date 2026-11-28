@@ -495,7 +495,6 @@ function SeatPlan({ area, avail, runs, favs, selected, onSeat }: { area: Area; a
                 <TooltipTrigger asChild>
                   <button onClick={() => onSeat(name)} aria-label={`${name}, ${r.len ? r.len + 'h free' : 'fully booked'}${favs.has(name) ? ', favorite' : ''}`}
                     className={cn('absolute flex items-center justify-center overflow-hidden text-[10px] font-semibold text-slate-900 transition hover:brightness-110',
-                      name === selected && 'brightness-75 saturate-150',
                       !SHAPES[name] && '-translate-x-1/2 -translate-y-1/2 rounded-sm border border-white shadow')}
                     style={SHAPES[name]
                       ? { left: SHAPES[name].box[0] * 100 + '%', top: SHAPES[name].box[1] * 100 + '%', width: SHAPES[name].box[2] * 100 + '%', height: SHAPES[name].box[3] * 100 + '%', clipPath: SHAPES[name].clip, background: color(r.len) }
@@ -513,6 +512,19 @@ function SeatPlan({ area, avail, runs, favs, selected, onSeat }: { area: Area; a
             return <Star key={n} aria-hidden className="pointer-events-none absolute size-3 -translate-1/2 fill-amber-400 text-amber-600" style={{ left: l * 100 + '%', top: t * 100 + '%' }} />
           })}
           </div>
+          {/* Selected seat: a moving dashed border along its outline (outside .seat-fx so the outline filter leaves it alone). */}
+          {selected && AREA_OF.get(selected) === area && (() => {
+            const sh = SHAPES[selected], [, x, y, w, h] = area.seats.find(s => s[0] === selected)!
+            const [l, t, bw, bh] = sh ? sh.box : [x - w / 2, y - h / 2, w, h]
+            const pts = sh?.pts ?? '0,0 100,0 100,100 0,100'
+            return (
+              <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden className="pointer-events-none absolute overflow-visible"
+                style={{ left: l * 100 + '%', top: t * 100 + '%', width: bw * 100 + '%', height: bh * 100 + '%' }}>
+                <polygon points={pts} fill="none" stroke="white" strokeWidth={2} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+                <polygon points={pts} fill="none" className="sf-ants" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+              </svg>
+            )
+          })()}
         </div>
   )
 }
