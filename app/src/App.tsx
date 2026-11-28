@@ -185,10 +185,23 @@ export default function App() {
       }} />
   )
 
+  // Publish the navbar's height (and which edge it is on) so the zone popup can sit beside it, not over it.
+  const navRef = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const el = navRef.current!, root = document.documentElement.style
+    const ro = new ResizeObserver(() => {
+      const r = el.getBoundingClientRect(), atBottom = r.top > innerHeight / 2
+      root.setProperty('--sf-nav-t', atBottom ? '0px' : r.height + 'px')
+      root.setProperty('--sf-nav-b', atBottom ? r.height + 'px' : '0px')
+    })
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [settings.nav])
+
   return (
     <TooltipProvider delayDuration={100}>
       <div className="min-h-screen overflow-x-clip bg-muted/40 font-sans text-foreground antialiased">
-        <header className={cn(NAV[settings.nav].bar, 'z-30 bg-background/85 backdrop-blur')}>
+        <header ref={navRef} className={cn(NAV[settings.nav].bar, 'z-[51] bg-background/85 backdrop-blur')}>
           <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-2 px-3 py-2 sm:gap-3 sm:px-4 sm:py-3">
             <button className="mr-auto text-left" onClick={() => { setAreaId(null); setShowSettings(false) }}>
               <div className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Seat Finder</div>
@@ -250,11 +263,11 @@ export default function App() {
 
         {/* Shared SVG filters: soft coloured glow for zones; outline + glow for seats. */}
         <svg width="0" height="0" className="absolute" aria-hidden>
-          <filter id="sf-glow"><feGaussianBlur in="SourceGraphic" stdDeviation="4" result="b" /><feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge></filter>
+          <filter id="sf-glow"><feGaussianBlur in="SourceGraphic" stdDeviation="4" result="b"><animate attributeName="stdDeviation" values="2;7;2" dur="3s" repeatCount="indefinite" /></feGaussianBlur><feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge></filter>
           <filter id="sf-seat">
             <feMorphology in="SourceAlpha" operator="dilate" radius="1" result="d" />
             <feFlood floodColor="#1e293b" floodOpacity=".7" /><feComposite in2="d" operator="in" result="line" />
-            <feGaussianBlur in="SourceGraphic" stdDeviation="2.5" result="b" />
+            <feGaussianBlur in="SourceGraphic" stdDeviation="2.5" result="b"><animate attributeName="stdDeviation" values="1;4;1" dur="3s" repeatCount="indefinite" /></feGaussianBlur>
             <feMerge><feMergeNode in="b" /><feMergeNode in="line" /><feMergeNode in="SourceGraphic" /></feMerge>
           </filter>
         </svg>
@@ -295,8 +308,8 @@ function Floors({ runs, loaded, onZone }: { runs: Map<string, Run>; loaded: bool
         return (
           <div key={lv} className="floor-row relative flex w-full items-center gap-4" style={{ marginTop: i ? -70 : 0, zIndex: LEVELS.length - i }}>
             <div className="w-20 shrink-0">
-              <div className="text-2xl font-semibold">L{lv}</div>
-              <div className="text-xs text-muted-foreground">{loaded ? `${free} seats free` : 'Scanning…'}</div>
+              <div className="sf-fade text-2xl font-semibold">L{lv}</div>
+              <div className="sf-fade text-xs text-muted-foreground">{loaded ? `${free} seats free` : 'Scanning…'}</div>
             </div>
             <div className="floor w-full max-w-[560px] rounded-2xl border bg-card p-3 shadow-xl">
               <div className="relative">
@@ -343,7 +356,7 @@ function ZoneView({ area, avail, runs, selected, onClose, onSeat, children }: {
   const free = area.seats.filter(s => runs.get(s[0])?.len).length
   return (
     <Dialog open onOpenChange={o => !o && onClose()}>
-      <DialogContent className="flex h-[calc(100dvh-1rem)] flex-col sm:max-w-4xl" onOpenAutoFocus={e => e.preventDefault()}>
+      <DialogContent className="top-[calc(var(--sf-nav-t,0px)+.5rem)] bottom-[calc(var(--sf-nav-b,0px)+.5rem)] flex translate-y-0 flex-col sm:max-w-4xl" onOpenAutoFocus={e => e.preventDefault()}>
       <DialogHeader className="flex flex-row flex-wrap items-center gap-3 pr-8">
         <DialogTitle className="text-lg">{area.name}</DialogTitle>
         <Badge variant="secondary">{free}/{area.seats.length} free</Badge>
@@ -497,8 +510,8 @@ function ProfileMenu({ current, profiles }: { current?: string; profiles: string
   const pick = (v: string) => v === current || (v === '+' ? (current ? addAccount(current) : login()) : v === '-' ? logout(current) : switchTo(current, v))
   return (
     <Select value={current ?? ''} onValueChange={pick}>
-      <SelectTrigger size="sm" aria-label="Switch profile" className="max-w-40 sm:max-w-none"><UserRound />
-        <SelectValue placeholder="Log in">{current}</SelectValue>
+      <SelectTrigger size="sm" aria-label="Switch profile" className="max-w-32 sm:max-w-56"><UserRound />
+        <SelectValue placeholder="Log in"><span className="truncate">{current}</span></SelectValue>
       </SelectTrigger>
       <SelectContent position="popper" align="end">
         {names.map(n => <SelectItem key={n} value={n}>{n}</SelectItem>)}

@@ -141,11 +141,15 @@ body > #app-root, body > ui-alert { display: none !important; }
 /* Plates bob gently out of step; zones pulse; seats get an outline and glow (filters live in App). */
 @keyframes sf-float { 50% { translate: 0 -8px; } }
 @keyframes sf-pulse { 50% { opacity: .7; } }
-.floor { animation: sf-float 6s ease-in-out infinite; }
-.floor-row:nth-child(2) .floor { animation-delay: -2s; }
-.floor-row:nth-child(3) .floor { animation-delay: -4s; }
+/* On load each plate slides in from the right with a tiny overshoot, then starts bobbing; labels fade in. */
+@keyframes sf-in { from { translate: 100vw 0; } 75% { translate: -6px 0; } 90% { translate: 2px 0; } to { translate: 0 0; } }
+@keyframes sf-fade { from { opacity: 0; } }
+.floor { animation: sf-in 1s ease-out both, sf-float 6s ease-in-out 1s infinite; }
+.floor-row:nth-child(2) .floor { animation-delay: .15s, 2.2s; }
+.floor-row:nth-child(3) .floor { animation-delay: .3s, 3.4s; }
+.sf-fade { animation: sf-fade .8s ease-out both; }
 .zone { animation: sf-pulse 3s ease-in-out infinite; }
 .zone-fx { filter: url(#sf-glow); }
 .seat-fx { filter: url(#sf-seat); }
-@media (prefers-reduced-motion: reduce) { .floor, .zone { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .floor, .zone, .sf-fade { animation: none; } }
 .floor-row:hover .floor { transform: perspective(2000px) rotateX(40deg) rotateZ(-7deg) scale(.9) translateZ(30px); }
