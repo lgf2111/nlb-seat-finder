@@ -27,13 +27,16 @@ const span = (r: Run) => `${hh(HOURS[r.start])}–${hh(HOURS[r.start] + r.len)}`
 const color = (len: number, alpha = 1) => len ? `oklch(${0.86 - 0.24 * len / HOURS.length} ${0.08 + 0.06 * len / HOURS.length} 162 / ${alpha})` : `oklch(0.84 0.01 250 / ${alpha})`
 // Seat fill as a clock face, ignoring the time filter: each opening hour (10:00-20:00) fills its 30° wedge, green if free
 // (deeper the more hours the seat is free), grey if booked or past. 8-10 o'clock is closing time, so always grey.
-const hourFill = (a: boolean[]) => {
+const HourFill = ({ a }: { a: boolean[] }) => {
   const len = a.filter(Boolean).length
   const wedge = (k: number) => { const i = HOURS.indexOf(k < 8 ? k + 12 : k); return color(i >= 0 && a[i] ? len : 0) }
-  // SVG, not conic-gradient: Safari renders thin conic stripes as uneven dotted lines. Stretched to the seat's box.
-  const face = CLOCK.slice(0, 12).map((p, k) => `<path d="M50 50L${p}L${CLOCK[k + 1]}Z" fill="${wedge(k)}"/>`).join('')
-  const ticks = `<path d="${TICKS}" stroke="#fff" stroke-opacity=".6" stroke-width="1" vector-effect="non-scaling-stroke"/>`
-  return `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" preserveAspectRatio="none">${face}${ticks}</svg>`)}") 0 0 / 100% 100% no-repeat`
+  // Inline SVG, not conic-gradient (Safari draws thin stripes unevenly) nor a data: URL (NLB's CSP blocks data: images).
+  return (
+    <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden className="pointer-events-none absolute inset-0 size-full">
+      {CLOCK.slice(0, 12).map((p, k) => <path key={k} d={`M50 50L${p}L${CLOCK[k + 1]}Z`} fill={wedge(k)} />)}
+      <path d={TICKS} stroke="#fff" strokeOpacity=".6" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+    </svg>
+  )
 }
 // Clock rim points every 30° clockwise from 12 o'clock, far enough out to reach the box corners.
 const CLOCK = Array.from({ length: 13 }, (_, k) => `${(50 + 100 * Math.sin(k * Math.PI / 6)).toFixed(1)} ${(50 - 100 * Math.cos(k * Math.PI / 6)).toFixed(1)}`)
@@ -598,10 +601,11 @@ function SeatPlan({ area, avail, runs, favs, selected, onSeat }: { area: Area; a
                     className={cn('absolute flex items-center justify-center overflow-hidden font-semibold text-slate-900 transition [container-type:inline-size] hover:brightness-110',
                       !SHAPES[name] && '-translate-x-1/2 -translate-y-1/2 rounded-sm border border-white shadow')}
                     style={SHAPES[name]
-                      ? { left: SHAPES[name].box[0] * 100 + '%', top: SHAPES[name].box[1] * 100 + '%', width: SHAPES[name].box[2] * 100 + '%', height: SHAPES[name].box[3] * 100 + '%', clipPath: SHAPES[name].clip, background: hourFill(avail[name] ?? []) }
-                      : { left: x * 100 + '%', top: y * 100 + '%', width: w * 100 + '%', height: h * 100 + '%', background: hourFill(avail[name] ?? []) }}>
+                      ? { left: SHAPES[name].box[0] * 100 + '%', top: SHAPES[name].box[1] * 100 + '%', width: SHAPES[name].box[2] * 100 + '%', height: SHAPES[name].box[3] * 100 + '%', clipPath: SHAPES[name].clip }
+                      : { left: x * 100 + '%', top: y * 100 + '%', width: w * 100 + '%', height: h * 100 + '%' }}>
+                    <HourFill a={avail[name] ?? []} />
                     {/* Sized to the seat's width so a 3-digit number fits inside the outline. */}
-                    <span className="text-[min(10px,28cqw)] leading-none">{name.slice(1)}</span>
+                    <span className="relative text-[min(10px,28cqw)] leading-none">{name.slice(1)}</span>
                   </button>
                 </TooltipTrigger>
                 <TooltipContent><HourStrip name={name} a={avail[name] ?? []} /></TooltipContent>
