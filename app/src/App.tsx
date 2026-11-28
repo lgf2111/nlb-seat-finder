@@ -629,7 +629,7 @@ function SeatPlan({ area, avail, runs, favs, selected, onSeat }: { area: Area; a
             return <Star key={n} aria-hidden className="pointer-events-none absolute size-3 -translate-1/2 fill-amber-400 text-amber-600" style={{ left: l * 100 + '%', top: t * 100 + '%' }} />
           })}
           </div>
-          {/* Selected seat: a steady blue ring with a soft glow along its outline (outside .seat-fx so the outline filter leaves it alone). */}
+          {/* Selected seat: a blue ring with a short white highlight circling it (outside .seat-fx so the outline filter leaves it alone). */}
           {selected && AREA_OF.get(selected) === area && (() => {
             const sh = SHAPES[selected], [, x, y, w, h] = area.seats.find(s => s[0] === selected)!
             const [l, t, bw, bh] = sh ? sh.box : [x - w / 2, y - h / 2, w, h]
@@ -638,7 +638,8 @@ function SeatPlan({ area, avail, runs, favs, selected, onSeat }: { area: Area; a
               <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden className="pointer-events-none absolute overflow-visible"
                 style={{ left: l * 100 + '%', top: t * 100 + '%', width: bw * 100 + '%', height: bh * 100 + '%' }}>
                 <polygon points={pts} fill="none" stroke="white" strokeWidth={4} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
-                <polygon points={pts} fill="none" className="sf-ring" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+                <polygon points={pts} fill="none" stroke="#0047bb" strokeWidth={2} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+                <polygon points={pts} fill="none" pathLength={100} className="sf-comet" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
               </svg>
             )
           })()}

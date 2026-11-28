@@ -155,7 +155,8 @@ body > #app-root, body > ui-alert { display: none !important; }
 .zone { animation: sf-pulse 3s ease-in-out infinite; }
 .zone-fx { filter: url(#sf-glow); }
 .seat-fx { filter: url(#sf-seat); }
-/* Selected seat: solid blue ring on a white halo, with a soft blue glow. */
-.sf-ring { stroke: var(--color-primary, #0047bb); stroke-width: 2; filter: drop-shadow(0 0 3px var(--color-primary, #0047bb)); }
-@media (prefers-reduced-motion: reduce) { .floor, .zone, .sf-fade, .sf-nudge { animation: none; } }
+/* Selected seat: a short white highlight circles the blue ring (pathLength 100, so the dash is 15% of the outline). */
+.sf-comet { stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-dasharray: 15 85; animation: sf-comet 1.6s linear infinite; }
+@keyframes sf-comet { to { stroke-dashoffset: -100; } }
+@media (prefers-reduced-motion: reduce) { .floor, .zone, .sf-fade, .sf-nudge, .sf-comet { animation: none; } }
 .floor-row:hover .floor { transform: perspective(2000px) rotateX(40deg) rotateZ(-7deg) scale(.9) translateZ(30px); }
