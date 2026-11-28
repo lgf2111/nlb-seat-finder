@@ -10,7 +10,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { LEVEL_PLANS, WRL_AREAS, type Area } from '@/data/wrl'
 import { SHAPES } from '@/data/wrl-shapes'
-import { HOURS, IMG, MAX_HOURS, addAccount, book, canSwitch, getAccount, hh, listProfiles, login, logout, removeProfile, resumeSwitch, saveProfile, scan, switchTo, type Account, type Avail } from '@/lib/nlb'
+import { HOURS, IMG, MAX_HOURS, addAccount, book, canCancel, cancelBooking, canSwitch, getAccount, hh, listProfiles, login, logout, removeProfile, resumeSwitch, saveProfile, scan, switchTo, type Account, type Avail, type MyBooking } from '@/lib/nlb'
 import { formatSeats, groups, longestRun, parseSeats, runFrom, type Group, type Run } from '@/lib/seat-logic'
 import { cn } from '@/lib/utils'
 
@@ -156,6 +156,14 @@ export default function App() {
     setData(d => d && { ...d, avail: { ...d.avail, [b.seat]: d.avail[b.seat].map((v, i) => v && (i < start || i >= start + hours)) } })
     refreshAccount()
     if (b.isPartner && pending) { const p = { ...pending, seats: pending.seats.slice(1) }; savePending(p); setPending(p.seats.length ? p : null) }
+  }
+
+  // Hand the cancelled hours still ahead back to the seat map (the scan is cached), then reload the account.
+  const onCancelled = (b: MyBooking) => {
+    setNotice(`Cancelled ${b.seat}, ${b.startTime.slice(11, 16)}–${b.endTime.slice(11, 16)} on ${b.startTime.slice(0, 10)}.`)
+    const s = +b.startTime.slice(11, 13), e = +b.endTime.slice(11, 13), nowH = new Date().getHours()
+    if (b.startTime.slice(0, 10) === date) setData(d => d?.avail[b.seat] ? { ...d, avail: { ...d.avail, [b.seat]: d.avail[b.seat].map((v, i) => v || (HOURS[i] >= s && HOURS[i] < e && (date !== dateFor('today') || HOURS[i] > nowH))) } } : d)
+    refreshAccount()
   }
 
   const groupRow = (g: Group) => (
@@ -342,6 +350,7 @@ export default function App() {
                 </AlertDescription>
               </Alert>
             )}
+            {account && <MyBookings account={account} onCancelled={onCancelled} />}
             {error && <Alert variant="destructive"><AlertTitle>Could not load seats</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
             {noneFree && <Alert><AlertTitle>No free seats on {date}{from > HOURS[0] || to < CLOSE ? `, ${hh(from)}–${hh(to)}` : ''}</AlertTitle><AlertDescription>Tomorrow's seats are released at 12:00 noon.</AlertDescription></Alert>}
 
@@ -537,6 +546,64 @@ function Toast({ text, onClose }: { text: string; onClose: () => void }) {
       <span className="flex-1">{text}</span>
       <Button variant="ghost" size="icon-xs" aria-label="Dismiss" onClick={onClose}><X /></Button>
     </div>
+  )
+}
+
+// Upcoming bookings on the signed-in account, like NLB's My Bookings; cancelling asks for NLB's reason list.
+const has = (b: MyBooking, s: string) => !!b.actions?.includes(s)
+const status = (b: MyBooking) =>
+  ['BookAndCheckIn', 'AutoCheckIn', 'ManualCheckIn', 'OverBookAndCheckIn'].some(s => has(b, s)) ? 'Checked in'
+    : has(b, 'ManualPartialCancel') || has(b, 'AutoPartialCancel') ? 'Partially cancelled' : 'Check in within 15 min of start'
+function MyBookings({ account, onCancelled }: { account: NonNullable<Account>; onCancelled: (b: MyBooking) => void }) {
+  const [now] = useState(Date.now)
+  const list = account.bookings.filter(b => !has(b, 'ManualFullCancel') && new Date(b.endTime).getTime() > now)
+    .sort((p, q) => p.startTime.localeCompare(q.startTime))
+  const [target, setTarget] = useState<MyBooking | null>(null)
+  const [reason, setReason] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  if (!list.length) return null
+  const when = (b: MyBooking) => `${new Date(b.startTime).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}, ${b.startTime.slice(11, 16)}–${b.endTime.slice(11, 16)}`
+  const confirm = async () => {
+    if (!target) return
+    setBusy(true); setErr('')
+    const e = await cancelBooking(target.bookingId, reason)
+    setBusy(false)
+    if (e) return setErr(e)
+    onCancelled(target); setTarget(null)
+  }
+  return (
+    <Card className="gap-2 py-4">
+      <CardHeader className="px-4"><CardTitle className="text-base">My bookings</CardTitle></CardHeader>
+      <CardContent className="grid grid-cols-[minmax(0,1fr)] px-4">
+        {list.map(b => (
+          <div key={b.bookingId} className="flex items-center gap-3 border-b py-2 last:border-0">
+            <div className="min-w-0 flex-1">
+              <div className="font-medium">{b.seat} · {when(b)}</div>
+              <div className="truncate text-xs text-muted-foreground">{b.area}, Level {b.floor} · {status(b)}</div>
+            </div>
+            {canCancel(b, now) && <Button variant="outline" size="sm" onClick={() => { setTarget(b); setReason(''); setErr('') }}>Cancel</Button>}
+          </div>
+        ))}
+      </CardContent>
+      <Dialog open={!!target} onOpenChange={o => !o && setTarget(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Cancel {target?.seat}?</DialogTitle>
+            <DialogDescription>{target && `${when(target)} · ${target.area}`}</DialogDescription>
+          </DialogHeader>
+          <Select value={reason || undefined} onValueChange={setReason}>
+            <SelectTrigger className="w-full" aria-label="Reason for cancellation"><SelectValue placeholder="Reason for cancellation" /></SelectTrigger>
+            <SelectContent>{account.reasons.map(([c, n]) => <SelectItem key={c} value={c}>{n}</SelectItem>)}</SelectContent>
+          </Select>
+          {err && <p className="text-sm text-destructive">Failed: {err}</p>}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setTarget(null)}>Keep it</Button>
+            <Button variant="destructive" onClick={confirm} disabled={busy || !reason}>{busy ? 'Cancelling…' : 'Cancel booking'}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </Card>
   )
 }
 

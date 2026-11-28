@@ -17,7 +17,12 @@ async function api(path: string, opts: RequestInit = {}) {
   return { ok: r.ok, status: r.status, j }
 }
 
-export type Account = { name: string; quota: number | null } | null
+// Field names as NLB's own My Bookings page reads them. Times are local ISO ("2026-11-29T10:00:00").
+export type MyBooking = {
+  bookingId: number; seat: string; area: string; floor: string; branchName?: string; startTime: string; endTime: string
+  canCancelStatus: boolean; bookingTimeslotInMinutes?: number; actions?: string[] | string
+}
+export type Account = { name: string; quota: number | null; bookings: MyBooking[]; reasons: [string, string][] } | null
 
 export async function getAccount(): Promise<Account> {
   const { j } = await api('accounts/GetAccountInfo')
@@ -25,7 +30,24 @@ export async function getAccount(): Promise<Account> {
   if (!info) return null
   let quota: number | null = null
   JSON.stringify(info, (k, v) => { if (k === 'remainingQuotaInMinutes' && quota == null) quota = v; return v })
-  return { name: info.name || 'Logged in', quota }
+  const reasons = (j.settings?.menus?.cancelReasons ?? []).map((r: any) => [r.code, r.name])
+  return { name: info.name || 'Logged in', quota, bookings: info.bookings ?? [], reasons }
+}
+
+// Same rule as NLB's site: cancellable until one slot before it ends. Cancelling mid-booking frees the rest.
+export const canCancel = (b: MyBooking, now = Date.now()) =>
+  b.canCancelStatus && now < new Date(b.endTime).getTime() - (b.bookingTimeslotInMinutes ?? 60) * 60e3
+
+// Returns an error message, or null on success.
+export async function cancelBooking(bookingId: number, reason: string) {
+  const r = await api('bookings/Cancel', {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ mode: 'OffsiteMode', bookingId, CancelReason: reason }),
+  })
+  const errs = r.j?.errors ? Object.values(r.j.errors).flat().join('; ') : ''
+  if (r.ok && !errs) return null
+  return errs || r.j?.title || r.j?.message || 'HTTP ' + r.status
 }
 
 // Login is NLB's own OAuth redirect; the hidden site builds the state param, so press its button.
