@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { LEVEL_PLANS, WRL_AREAS, type Area } from '@/data/wrl'
 import { SHAPES } from '@/data/wrl-shapes'
@@ -14,6 +15,7 @@ import { groups, longestRun, runFrom, type Group, type Run } from '@/lib/seat-lo
 import { cn } from '@/lib/utils'
 
 const LEVELS = [...new Set(WRL_AREAS.map(a => a.level))].sort((a, b) => b - a) // highest on top, Level 1 at the bottom
+const initials = (name: string) => name.split(/\s+/).map(w => w[0]).join('').toUpperCase()
 const AREA_OF = new Map(WRL_AREAS.flatMap(a => a.seats.map(s => [s[0], a] as const)))
 const zone = (a: Area) => a.name.replace(/^Level \d+ /, '')
 // List view order: top floor first, then zones from last letter to first (Zone P ... Zone A).
@@ -137,27 +139,43 @@ export default function App() {
       onClick={() => openSeat({ seat: g.seats[0], start: g.run.start, hours: Math.min(g.run.len, MAX_HOURS), rest: g.seats.slice(1) })} />
   )
 
-  // List view: one collapsed section per zone, Zone P down to Zone A.
+  // List view: a section per level (L3 down to L1), each with collapsed zones; each zone toggles its own list/map.
+  const [zoneMaps, setZoneMaps] = useState<Set<number>>(new Set())
+  const setZoneMap = (id: number, on: boolean) => setZoneMaps(m => { const n = new Set(m); if (on) n.add(id); else n.delete(id); return n })
   const zoneList = (
-    <div className="space-y-2">
-      {ZONES_DESC.map(a => {
-        const g = byZone.get(a.id)!
-        const n = a.seats.filter(s => runs.get(s[0])?.len).length
-        return (
-          <details key={a.id} className="group rounded-xl border bg-card">
-            <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
-              <span className="size-2.5 shrink-0 rounded-full" style={{ background: color(g[0]?.run.len ?? 0) }} />
-              <span className="flex-1 font-medium">{zone(a)} <span className="text-xs font-normal text-muted-foreground">L{a.level}</span></span>
-              <Badge variant="secondary">{data ? `${n}/${a.seats.length} free` : '…'}</Badge>
-              <ChevronDown className="size-4 text-muted-foreground transition group-open:rotate-180" />
-            </summary>
-            <div className="grid gap-x-8 px-4 pb-2 sm:grid-cols-2">
-              {g.map(groupRow)}
-              {!g.length && <Empty loaded={!!data} />}
-            </div>
-          </details>
-        )
-      })}
+    <div className="space-y-6">
+      {LEVELS.map(level => (
+        <section key={level} className="space-y-2">
+          <h2 className="px-1 text-sm font-semibold uppercase tracking-wider text-muted-foreground">Level {level}</h2>
+          {ZONES_DESC.filter(a => a.level === level).map(a => {
+            const g = byZone.get(a.id)!
+            const n = a.seats.filter(s => runs.get(s[0])?.len).length
+            const map = zoneMaps.has(a.id)
+            return (
+              <details key={a.id} className="group rounded-xl border bg-card">
+                <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
+                  <span className="size-2.5 shrink-0 rounded-full" style={{ background: color(g[0]?.run.len ?? 0) }} />
+                  <span className="flex-1 font-medium">{zone(a)}</span>
+                  <Badge variant="secondary">{data ? `${n}/${a.seats.length} free` : '…'}</Badge>
+                  <ChevronDown className="size-4 text-muted-foreground transition group-open:rotate-180" />
+                </summary>
+                <div className="px-4 pb-3">
+                  <ToggleGroup type="single" variant="outline" size="sm" value={map ? 'map' : 'list'} onValueChange={v => v && setZoneMap(a.id, v === 'map')} aria-label={`${zone(a)} view`}>
+                    <ToggleGroupItem value="list"><List />List</ToggleGroupItem>
+                    <ToggleGroupItem value="map"><MapIcon />Map</ToggleGroupItem>
+                  </ToggleGroup>
+                  {map
+                    ? <div className="mt-3 overflow-hidden rounded-lg border"><SeatPlan area={a} avail={avail} runs={runs} selected={booking?.seat} onSeat={seat => setBooking({ seat })} /></div>
+                    : <div className="grid gap-x-8 sm:grid-cols-2">
+                        {g.map(groupRow)}
+                        {!g.length && <Empty loaded={!!data} />}
+                      </div>}
+                </div>
+              </details>
+            )
+          })}
+        </section>
+      ))}
     </div>
   )
 
@@ -364,6 +382,19 @@ function ZoneView({ area, avail, runs, selected, onClose, onSeat, children }: {
         <DialogDescription className="sr-only">Seat plan. Pick a seat to see its hours and book it below.</DialogDescription>
       </DialogHeader>
         <div className="min-h-0 flex-1 overflow-auto rounded-lg border">
+          <SeatPlan area={area} avail={avail} runs={runs} selected={selected} onSeat={onSeat} />
+        </div>
+        <div className="shrink-0 border-t pt-3">
+          {children ?? <p className="py-2 text-center text-sm text-muted-foreground">Tap a seat to see its hours and book it.</p>}
+        </div>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+// The zone's seat plan image with a tappable, colour-coded button per seat.
+function SeatPlan({ area, avail, runs, selected, onSeat }: { area: Area; avail: Avail; runs: Map<string, Run>; selected?: string; onSeat: (seat: string) => void }) {
+  return (
         <div className="relative overflow-hidden bg-white">
           <img src={IMG + area.sp} alt={`${area.name} seat plan`} className="block w-full select-none" draggable={false} />
           <div className="seat-fx absolute inset-0">
@@ -389,12 +420,6 @@ function ZoneView({ area, avail, runs, selected, onClose, onSeat, children }: {
           })}
           </div>
         </div>
-        </div>
-        <div className="shrink-0 border-t pt-3">
-          {children ?? <p className="py-2 text-center text-sm text-muted-foreground">Tap a seat to see its hours and book it.</p>}
-        </div>
-      </DialogContent>
-    </Dialog>
   )
 }
 
@@ -511,8 +536,8 @@ function ProfileMenu({ current, profiles }: { current?: string; profiles: string
   const pick = (v: string) => v === current || (v === '+' ? (current ? addAccount(current) : login()) : v === '-' ? logout(current) : switchTo(current, v))
   return (
     <Select value={current ?? ''} onValueChange={pick}>
-      <SelectTrigger size="sm" aria-label="Switch profile" className="max-w-32 sm:max-w-56"><UserRound />
-        <SelectValue placeholder="Log in"><span className="truncate">{current}</span></SelectValue>
+      <SelectTrigger size="sm" aria-label={current ? `Signed in as ${current}. Switch profile` : 'Switch profile'} title={current}><UserRound />
+        <SelectValue placeholder="Log in">{current && initials(current)}</SelectValue>
       </SelectTrigger>
       <SelectContent position="popper" align="end">
         {names.map(n => <SelectItem key={n} value={n}>{n}</SelectItem>)}
