@@ -149,8 +149,8 @@ body > #app-root, body > ui-alert { display: none !important; }
 @keyframes sf-nudge { 50% { translate: 0 -6px; opacity: .5; } }
 .sf-nudge { animation: sf-nudge 1.6s ease-in-out infinite; }
 .floor { animation: sf-in 1s ease-out both, sf-float 6s ease-in-out 1s infinite; }
-.floor-row:nth-child(2) .floor { animation-delay: .15s, 2.2s; }
-.floor-row:nth-child(3) .floor { animation-delay: .3s, 3.4s; }
+.floor-row:nth-child(2 of .floor-row) .floor { animation-delay: .15s, 2.2s; }
+.floor-row:nth-child(3 of .floor-row) .floor { animation-delay: .3s, 3.4s; }
 .sf-fade { animation: sf-fade .8s ease-out both; }
 .zone { animation: sf-pulse 3s ease-in-out infinite; }
 .zone-fx { filter: url(#sf-glow); }
