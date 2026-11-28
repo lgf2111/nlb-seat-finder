@@ -62,14 +62,15 @@ const NAV = {
   auto: { bar: 'max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:border-t sm:sticky sm:top-0 sm:border-b', main: 'max-sm:pb-32' },
 }
 
-// Last version this browser ran; a different one means the script just updated. Local builds (0.0.0) are ignored.
+// Last version this browser has seen; a different one means the script just updated. Local builds (0.0.0) are ignored.
+// Marked seen only once the toast closes in the visible page, so a sign-in redirect or NLB's hidden frame can't use it up.
 declare const __VERSION__: string
+const seeVersion = () => { try { if (__VERSION__ !== '0.0.0') localStorage.setItem('sfVersion', __VERSION__) } catch { /* storage blocked */ } }
 const updated = (() => {
   try {
     const old = localStorage.getItem('sfVersion')
-    if (__VERSION__ === '0.0.0') return ''
-    localStorage.setItem('sfVersion', __VERSION__)
-    return old && old !== __VERSION__ ? `Updated from ${old} to ${__VERSION__}.` : ''
+    if (!old) seeVersion() // first install: nothing to announce
+    return old && old !== __VERSION__ && __VERSION__ !== '0.0.0' && window === window.top ? `Updated from ${old} to ${__VERSION__}.` : ''
   } catch { return '' }
 })()
 
@@ -392,7 +393,7 @@ export default function App() {
         </svg>
         {area && <ZoneView area={area} avail={avail} runs={runs} favs={favs} selected={booking?.seat} onClose={() => { setAreaId(null); setBooking(null) }} onSeat={seat => setBooking({ seat })}>{bookUi}</ZoneView>}
         {!area && bookUi}
-        {notice && <Toast text={notice} onClose={() => setNotice('')} />}
+        {notice && <Toast text={notice} onClose={() => { if (notice === updated) seeVersion(); setNotice('') }} />}
       </div>
     </TooltipProvider>
   )
