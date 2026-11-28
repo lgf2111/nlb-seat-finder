@@ -11,7 +11,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { LEVEL_PLANS, WRL_AREAS, type Area } from '@/data/wrl'
 import { SHAPES } from '@/data/wrl-shapes'
 import { HOURS, IMG, MAX_HOURS, addAccount, book, canSwitch, getAccount, hh, listProfiles, login, logout, removeProfile, resumeSwitch, saveProfile, scan, switchTo, type Account, type Avail } from '@/lib/nlb'
-import { groups, longestRun, parseSeats, runFrom, type Group, type Run } from '@/lib/seat-logic'
+import { formatSeats, groups, longestRun, parseSeats, runFrom, type Group, type Run } from '@/lib/seat-logic'
 import { cn } from '@/lib/utils'
 
 const LEVELS = [...new Set(WRL_AREAS.map(a => a.level))].sort((a, b) => b - a) // highest on top, Level 1 at the bottom
@@ -130,6 +130,11 @@ export default function App() {
   const topPerZone = useMemo(() => [...byZone.values()].flatMap(g => g.slice(0, 1)).sort((p, q) => q.run.len - p.run.len), [byZone])
   const [showAllBest, setShowAllBest] = useState(false)
   const favs = useMemo(() => new Set([...parseSeats(settings.favs)].filter(n => AREA_OF.has(n))), [settings.favs])
+  const toggleFav = (n: string) => {
+    const f = parseSeats(settings.favs)
+    if (!f.delete(n)) f.add(n)
+    setSettings({ ...settings, favs: formatSeats(f) })
+  }
   const noneFree = !!data && ![...runs.values()].some(r => r.len)
   // Phones: the swipe hint is pinned above the bottom nav until the Best seats card scrolls into view.
   const bestRef = useRef<HTMLDivElement>(null)
@@ -207,7 +212,7 @@ export default function App() {
                     <ToggleGroupItem value="map"><MapIcon />Map</ToggleGroupItem>
                   </ToggleGroup>
                   {map
-                    ? <div className="mt-3 overflow-hidden rounded-lg border"><SeatPlan area={a} avail={avail} runs={runs} selected={booking?.seat} onSeat={seat => setBooking({ seat })} /></div>
+                    ? <div className="mt-3 overflow-hidden rounded-lg border"><SeatPlan area={a} avail={avail} runs={runs} favs={favs} selected={booking?.seat} onSeat={seat => setBooking({ seat })} /></div>
                     : <div className="grid gap-x-8 sm:grid-cols-2">
                         {g.map(groupRow)}
                         {!g.length && <Empty loaded={!!data} />}
@@ -251,7 +256,7 @@ export default function App() {
   // Booking form: inside the zone popup when one is open, else its own dialog.
   const bookUi = booking && (
     <BookDialog key={booking.seat + booking.start} inline={!!area} b={booking} area={AREA_OF.get(booking.seat)!} date={date} avail={avail[booking.seat] ?? []}
-      code={data?.codes[booking.seat]} account={account} rest={booking.rest}
+      code={data?.codes[booking.seat]} account={account} rest={booking.rest} fav={favs.has(booking.seat)} onFav={() => toggleFav(booking.seat)}
       onClose={() => setBooking(null)}
       onBooked={(start, hours) => {
         onBooked(booking, start, hours)
@@ -356,7 +361,7 @@ export default function App() {
             <feMerge><feMergeNode in="b" /><feMergeNode in="line" /><feMergeNode in="SourceGraphic" /></feMerge>
           </filter>
         </svg>
-        {area && <ZoneView area={area} avail={avail} runs={runs} selected={booking?.seat} onClose={() => { setAreaId(null); setBooking(null) }} onSeat={seat => setBooking({ seat })}>{bookUi}</ZoneView>}
+        {area && <ZoneView area={area} avail={avail} runs={runs} favs={favs} selected={booking?.seat} onClose={() => { setAreaId(null); setBooking(null) }} onSeat={seat => setBooking({ seat })}>{bookUi}</ZoneView>}
         {!area && bookUi}
         {notice && <Toast text={notice} onClose={() => setNotice('')} />}
       </div>
@@ -454,8 +459,8 @@ function Floors({ runs, favs, loaded, onZone }: { runs: Map<string, Run>; favs: 
   )
 }
 
-function ZoneView({ area, avail, runs, selected, onClose, onSeat, children }: {
-  area: Area; avail: Avail; runs: Map<string, Run>; selected?: string; onClose: () => void; onSeat: (seat: string) => void; children?: React.ReactNode
+function ZoneView({ area, avail, runs, favs, selected, onClose, onSeat, children }: {
+  area: Area; avail: Avail; runs: Map<string, Run>; favs: Set<string>; selected?: string; onClose: () => void; onSeat: (seat: string) => void; children?: React.ReactNode
 }) {
   const free = area.seats.filter(s => runs.get(s[0])?.len).length
   return (
@@ -467,10 +472,10 @@ function ZoneView({ area, avail, runs, selected, onClose, onSeat, children }: {
         <DialogDescription className="sr-only">Seat plan. Pick a seat to see its hours and book it below.</DialogDescription>
       </DialogHeader>
         <div className="min-h-0 flex-1 overflow-auto rounded-lg border">
-          <SeatPlan area={area} avail={avail} runs={runs} selected={selected} onSeat={onSeat} />
+          <SeatPlan area={area} avail={avail} runs={runs} favs={favs} selected={selected} onSeat={onSeat} />
         </div>
         <div className="shrink-0 border-t pt-3">
-          {children ?? <p className="py-2 text-center text-sm text-muted-foreground">Tap a seat to see its hours and book it.</p>}
+          {children ?? <p className="py-2 text-center text-sm text-muted-foreground">Tap a seat to see its hours, book it or star it.</p>}
         </div>
       </DialogContent>
     </Dialog>
@@ -478,7 +483,7 @@ function ZoneView({ area, avail, runs, selected, onClose, onSeat, children }: {
 }
 
 // The zone's seat plan image with a tappable, colour-coded button per seat.
-function SeatPlan({ area, avail, runs, selected, onSeat }: { area: Area; avail: Avail; runs: Map<string, Run>; selected?: string; onSeat: (seat: string) => void }) {
+function SeatPlan({ area, avail, runs, favs, selected, onSeat }: { area: Area; avail: Avail; runs: Map<string, Run>; favs: Set<string>; selected?: string; onSeat: (seat: string) => void }) {
   return (
         <div className="relative overflow-hidden bg-white">
           <img src={IMG + area.sp} alt={`${area.name} seat plan`} className="block w-full select-none" draggable={false} />
@@ -488,11 +493,10 @@ function SeatPlan({ area, avail, runs, selected, onSeat }: { area: Area; avail: 
             return (
               <Tooltip key={name}>
                 <TooltipTrigger asChild>
-                  <button onClick={() => r.len && onSeat(name)} aria-disabled={!r.len} aria-label={`${name}, ${r.len ? r.len + 'h free' : 'fully booked'}`}
+                  <button onClick={() => onSeat(name)} aria-label={`${name}, ${r.len ? r.len + 'h free' : 'fully booked'}${favs.has(name) ? ', favorite' : ''}`}
                     className={cn('absolute flex items-center justify-center overflow-hidden text-[10px] font-semibold text-slate-900 transition hover:brightness-110',
                       name === selected && 'brightness-75 saturate-150',
-                      !SHAPES[name] && '-translate-x-1/2 -translate-y-1/2 rounded-sm border border-white shadow',
-                      !r.len && 'cursor-not-allowed')}
+                      !SHAPES[name] && '-translate-x-1/2 -translate-y-1/2 rounded-sm border border-white shadow')}
                     style={SHAPES[name]
                       ? { left: SHAPES[name].box[0] * 100 + '%', top: SHAPES[name].box[1] * 100 + '%', width: SHAPES[name].box[2] * 100 + '%', height: SHAPES[name].box[3] * 100 + '%', clipPath: SHAPES[name].clip, background: color(r.len) }
                       : { left: x * 100 + '%', top: y * 100 + '%', width: w * 100 + '%', height: h * 100 + '%', background: color(r.len) }}>
@@ -502,6 +506,11 @@ function SeatPlan({ area, avail, runs, selected, onSeat }: { area: Area; avail: 
                 <TooltipContent><HourStrip name={name} a={avail[name] ?? []} /></TooltipContent>
               </Tooltip>
             )
+          })}
+          {/* Star badge at each favourite's top-right corner, outside the seat's clip shape. */}
+          {area.seats.filter(([n]) => favs.has(n)).map(([n, x, y, w, h]) => {
+            const [l, t] = SHAPES[n] ? [SHAPES[n].box[0] + SHAPES[n].box[2], SHAPES[n].box[1]] : [x + w / 2, y - h / 2]
+            return <Star key={n} aria-hidden className="pointer-events-none absolute size-3 -translate-1/2 fill-amber-400 text-amber-600" style={{ left: l * 100 + '%', top: t * 100 + '%' }} />
           })}
           </div>
         </div>
@@ -536,8 +545,8 @@ function HourStrip({ name, a }: { name: string; a: boolean[] }) {
   )
 }
 
-function BookDialog({ b, area, date, avail, code, account, rest, inline, onClose, onBooked }: {
-  b: Booking; area: Area; date: string; avail: boolean[]; code?: string; account: Account; rest?: string[]; inline?: boolean
+function BookDialog({ b, area, date, avail, code, account, rest, inline, fav, onFav, onClose, onBooked }: {
+  b: Booking; area: Area; date: string; avail: boolean[]; code?: string; account: Account; rest?: string[]; inline?: boolean; fav: boolean; onFav: () => void
   onClose: () => void; onBooked: (start: number, hours: number) => void
 }) {
   const starts = HOURS.map((_, i) => i).filter(i => avail[i])
@@ -584,6 +593,9 @@ function BookDialog({ b, area, date, avail, code, account, rest, inline, onClose
   )
   const actions = (
     <>
+      <Button variant="ghost" className="sm:mr-auto" onClick={onFav} aria-pressed={fav}>
+        <Star className={cn('text-amber-500', fav && 'fill-current')} />{fav ? 'Favorite' : 'Add to favorites'}
+      </Button>
       <Button variant="outline" onClick={onClose}>{inline ? 'Close' : 'Cancel'}</Button>
       {account
         ? <Button className="bg-[var(--cta)] hover:bg-[var(--cta)]/90" onClick={submit} disabled={busy || !h || !code}>{busy ? 'Booking…' : 'Book'}</Button>
@@ -594,7 +606,7 @@ function BookDialog({ b, area, date, avail, code, account, rest, inline, onClose
     <div className="space-y-3">
       <div className="text-sm font-semibold">{title}</div>
       {body}
-      <div className="flex justify-end gap-2">{actions}</div>
+      <div className="flex flex-wrap justify-end gap-2">{actions}</div>
     </div>
   )
   return (

@@ -54,3 +54,17 @@ export function parseSeats(text: string): Set<string> {
   }
   return out
 }
+
+// Inverse of parseSeats: seat names -> "S1-S4, S27", runs of consecutive numbers collapsed.
+export function formatSeats(names: Iterable<string>): string {
+  const seats = [...names].map(n => n.match(/^([A-Z]+)(\d+)$/)!).filter(Boolean).map(m => [m[1], +m[2]] as const)
+    .sort((a, b) => a[0].localeCompare(b[0]) || a[1] - b[1])
+  const out: string[] = []
+  for (let i = 0; i < seats.length; i++) {
+    let j = i
+    while (j + 1 < seats.length && seats[j + 1][0] === seats[i][0] && seats[j + 1][1] === seats[j][1] + 1) j++
+    out.push(seats[i][0] + seats[i][1] + (j > i ? `-${seats[j][0]}${seats[j][1]}` : ''))
+    i = j
+  }
+  return out.join(', ')
+}
