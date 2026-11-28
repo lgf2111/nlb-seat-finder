@@ -28,7 +28,7 @@ jobs:
         working-directory: dist
         run: |
           git init -q -b userscript
-          cp ../scripts/install.html index.html && echo nlb.leeguanfeng.com > CNAME
+          cp ../app/scripts/install.html index.html && echo nlb.leeguanfeng.com > CNAME
           git add nlb-seat-finder.user.js index.html icon128.png CNAME
           git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -qm "Build ${GITHUB_SHA::7}"
           git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" userscript
