@@ -446,7 +446,7 @@ function SeatPlan({ area, avail, runs, selected, onSeat }: { area: Area; avail: 
                 <TooltipTrigger asChild>
                   <button onClick={() => r.len && onSeat(name)} aria-disabled={!r.len} aria-label={`${name}, ${r.len ? r.len + 'h free' : 'fully booked'}`}
                     className={cn('absolute flex items-center justify-center overflow-hidden text-[10px] font-semibold text-slate-900 transition hover:brightness-110',
-                      name === selected ? 'brightness-75 saturate-150' : r.len && 'seat-free',
+                      name === selected && 'brightness-75 saturate-150',
                       !SHAPES[name] && '-translate-x-1/2 -translate-y-1/2 rounded-sm border border-white shadow',
                       !r.len && 'cursor-not-allowed')}
                     style={SHAPES[name]
