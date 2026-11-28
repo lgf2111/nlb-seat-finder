@@ -585,12 +585,13 @@ function SeatPlan({ area, avail, range, runs, favs, selected, onSeat }: { area: 
               <Tooltip key={name}>
                 <TooltipTrigger asChild>
                   <button onClick={() => onSeat(name)} aria-label={`${name}, ${r.len ? r.len + 'h free' : 'fully booked'}${favs.has(name) ? ', favorite' : ''}`}
-                    className={cn('absolute flex items-center justify-center overflow-hidden text-[10px] font-semibold text-slate-900 transition hover:brightness-110',
+                    className={cn('absolute flex items-center justify-center overflow-hidden font-semibold text-slate-900 transition [container-type:inline-size] hover:brightness-110',
                       !SHAPES[name] && '-translate-x-1/2 -translate-y-1/2 rounded-sm border border-white shadow')}
                     style={SHAPES[name]
                       ? { left: SHAPES[name].box[0] * 100 + '%', top: SHAPES[name].box[1] * 100 + '%', width: SHAPES[name].box[2] * 100 + '%', height: SHAPES[name].box[3] * 100 + '%', clipPath: SHAPES[name].clip, background: hourFill(avail[name] ?? [], r.len, range) }
                       : { left: x * 100 + '%', top: y * 100 + '%', width: w * 100 + '%', height: h * 100 + '%', background: hourFill(avail[name] ?? [], r.len, range) }}>
-                    {name.slice(1)}
+                    {/* Sized to the seat's width so a 3-digit number fits inside the outline. */}
+                    <span className="text-[min(10px,28cqw)] leading-none">{name.slice(1)}</span>
                   </button>
                 </TooltipTrigger>
                 <TooltipContent><HourStrip name={name} a={avail[name] ?? []} /></TooltipContent>
