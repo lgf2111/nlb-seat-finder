@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowUpDown, CalendarDays, ChevronDown, Clock, ChevronsUp, List, LogIn, LogOut, Map as MapIcon, RefreshCw, Settings as Gear, UserPlus, UserRound, Users, X } from 'lucide-react'
+import { ArrowUpDown, CalendarDays, ChevronDown, Clock, ChevronsUp, List, LogIn, Map as MapIcon, RefreshCw, Settings as Gear, UserRound, Users, X } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { NativeSelect } from '@/components/ui/native-select'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { LEVEL_PLANS, WRL_AREAS, type Area } from '@/data/wrl'
@@ -274,20 +274,20 @@ export default function App() {
               aria-label={`Showing ${day}, ${date}. Switch day`} title={date}>
               <CalendarDays className="hidden sm:block" />{day === 'today' ? 'Today' : 'Tomorrow'}
             </Button>
-            <Select value={String(people)} onValueChange={v => setPeople(+v)}>
-              <SelectTrigger size="sm" className="gap-1 px-2 sm:gap-2 sm:px-3" aria-label="People booking together"><Users /><SelectValue>{/* phones: just the number, to fit the time filter */}<span className="sm:hidden">{people}</span><span className="hidden sm:inline">{people === 1 ? 'Just me' : `${people} together`}</span></SelectValue></SelectTrigger>
-              <SelectContent>{PEOPLE.map(n => <SelectItem key={n} value={String(n)}>{n === 1 ? 'Just me' : `${n} together`}</SelectItem>)}</SelectContent>
-            </Select>
+            <NativeSelect value={String(people)} onChange={v => setPeople(+v)} className="gap-1 px-2 sm:gap-2 sm:px-3" label="People booking together"
+              options={PEOPLE.map(n => [String(n), n === 1 ? 'Just me' : `${n} together`])}>
+              <Users />{/* phones: just the number, to fit the time filter */}<span className="sm:hidden">{people}</span><span className="hidden sm:inline">{people === 1 ? 'Just me' : `${people} together`}</span>
+            </NativeSelect>
             <div className="flex items-center gap-0.5">
-              <Select value={String(from)} onValueChange={v => setFrom(+v)}>
-                <SelectTrigger size="sm" className="gap-1 px-2" aria-label="From time"><Clock className="hidden sm:block" /><SelectValue><span className="sm:hidden">{from}</span><span className="hidden sm:inline">{hh(from)}</span></SelectValue></SelectTrigger>
-                <SelectContent>{HOURS.filter(h => h < to).map(h => <SelectItem key={h} value={String(h)}>{hh(h)}</SelectItem>)}</SelectContent>
-              </Select>
+              <NativeSelect value={String(from)} onChange={v => setFrom(+v)} className="gap-1 px-2" label="From time"
+                options={HOURS.filter(h => h < to).map(h => [String(h), hh(h)])}>
+                <Clock className="hidden sm:block" /><span className="sm:hidden">{from}</span><span className="hidden sm:inline">{hh(from)}</span>
+              </NativeSelect>
               <span aria-hidden>–</span>
-              <Select value={String(to)} onValueChange={v => setTo(+v)}>
-                <SelectTrigger size="sm" className="gap-1 px-2" aria-label="To time"><SelectValue><span className="sm:hidden">{to}</span><span className="hidden sm:inline">{hh(to)}</span></SelectValue></SelectTrigger>
-                <SelectContent>{[...HOURS.slice(1), CLOSE].filter(h => h > from).map(h => <SelectItem key={h} value={String(h)}>{hh(h)}</SelectItem>)}</SelectContent>
-              </Select>
+              <NativeSelect value={String(to)} onChange={v => setTo(+v)} className="gap-1 px-2" label="To time"
+                options={[...HOURS.slice(1), CLOSE].filter(h => h > from).map(h => [String(h), hh(h)])}>
+                <span className="sm:hidden">{to}</span><span className="hidden sm:inline">{hh(to)}</span>
+              </NativeSelect>
             </div>
             <Button variant="outline" size="sm" onClick={() => setView(v => v === 'map' ? 'list' : 'map')}
               aria-label={`Showing ${view}. Switch to ${view === 'map' ? 'list' : 'map'}`} title={view === 'map' ? 'List view' : 'Map view'}>
@@ -535,17 +535,13 @@ function BookDialog({ b, area, date, avail, code, account, rest, inline, onClose
           <div className="grid grid-cols-2 gap-3">
             <label className="space-y-1.5 text-sm font-medium">
               <span>Start</span>
-              <Select value={s != null ? String(s) : undefined} onValueChange={v => setStart(+v)}>
-                <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
-                <SelectContent>{starts.map(i => <SelectItem key={i} value={String(i)}>{hh(HOURS[i])}</SelectItem>)}</SelectContent>
-              </Select>
+              <NativeSelect value={s != null ? String(s) : ''} onChange={v => setStart(+v)} className="h-8 w-full font-normal"
+                options={starts.map(i => [String(i), hh(HOURS[i])])} />
             </label>
             <label className="space-y-1.5 text-sm font-medium">
               <span>Duration</span>
-              <Select value={String(h)} onValueChange={v => setHours(+v)} disabled={!maxH}>
-                <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
-                <SelectContent>{Array.from({ length: maxH }, (_, i) => i + 1).map(n => <SelectItem key={n} value={String(n)}>{n} hour{n > 1 ? 's' : ''}</SelectItem>)}</SelectContent>
-              </Select>
+              <NativeSelect value={String(h)} onChange={v => setHours(+v)} disabled={!maxH} className="h-8 w-full font-normal"
+                options={Array.from({ length: maxH }, (_, i) => [String(i + 1), `${i + 1} hour${i ? 's' : ''}`])} />
             </label>
           </div>
         ) : <p className="text-sm text-muted-foreground">This seat has no free hours on {date}.</p>}
@@ -588,17 +584,11 @@ function ProfileMenu({ current, profiles }: { current?: string; profiles: string
   const names = current && !profiles.includes(current) ? [current, ...profiles] : profiles
   const pick = (v: string) => v === current || (v === '+' ? (current ? addAccount(current) : login()) : v === '-' ? logout(current) : switchTo(current, v))
   return (
-    <Select value={current ?? ''} onValueChange={pick}>
-      <SelectTrigger size="sm" aria-label={current ? `Signed in as ${current}. Switch profile` : 'Switch profile'} title={current}><UserRound />
-        <SelectValue placeholder="Log in">{current && initials(current)}</SelectValue>
-      </SelectTrigger>
-      <SelectContent position="popper" align="end">
-        {names.map(n => <SelectItem key={n} value={n}>{n}</SelectItem>)}
-        {names.length > 0 && <SelectSeparator />}
-        {current ? canSwitch && <SelectItem value="+"><UserPlus />Add account</SelectItem> : <SelectItem value="+"><LogIn />Log in</SelectItem>}
-        {current && <SelectItem value="-"><LogOut />Log out</SelectItem>}
-      </SelectContent>
-    </Select>
+    <NativeSelect value={current ?? ''} onChange={pick} label={current ? `Signed in as ${current}. Switch profile` : 'Switch profile'}
+      options={current ? [...names.map(n => [n, n] as [string, string]), ...(canSwitch ? [['+', 'Add account…'] as [string, string]] : []), ['-', 'Log out']]
+        : [['', 'Log in'], ...names.map(n => [n, n] as [string, string]), ['+', 'Log in']]}>
+      <UserRound /><span title={current}>{current ? initials(current) : <span className="text-muted-foreground">Log in</span>}</span>
+    </NativeSelect>
   )
 }
 
@@ -608,10 +598,7 @@ function SettingsPage({ s, onChange, profiles, current, onRemove, onDone }: {
   const row = (label: string, value: string, set: (v: string) => void, opts: [string, string][]) => (
     <div className="flex items-center justify-between gap-4 py-2">
       <span className="text-sm">{label}</span>
-      <Select value={value} onValueChange={set}>
-        <SelectTrigger size="sm" aria-label={label}><SelectValue /></SelectTrigger>
-        <SelectContent>{opts.map(([v, l]) => <SelectItem key={v} value={v}>{l}</SelectItem>)}</SelectContent>
-      </Select>
+      <NativeSelect value={value} onChange={set} label={label} options={opts} />
     </div>
   )
   return (
