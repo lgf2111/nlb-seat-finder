@@ -196,10 +196,14 @@ export default function App() {
 
   const openSeat = (b: Booking) => setBooking(b)
   // iPhone share sheet (Messages etc.); desktop Chrome has no share sheet everywhere, so copy instead.
-  const share = async (p: Pending, seat: string) => {
-    const url = shareLink(p, seat), text = `Book ${seat}, ${span({ start: p.start, len: p.hours })} on ${p.date}` + (settings.shareTip ? `\n\nThe link needs NLB Seat Finder. Install it from ${SITE} first, or it opens NLB's normal page.` : '')
+  // Several seats go out as one message, one link per line.
+  const share = async (p: Pending, seats: string[]) => {
+    const when = `${span({ start: p.start, len: p.hours })} on ${p.date}`, tip = settings.shareTip ? `\n\n${seats.length > 1 ? 'The links need' : 'The link needs'} NLB Seat Finder. Install it from ${SITE} first, or ${seats.length > 1 ? 'they open' : 'it opens'} NLB's normal page.` : ''
+    const one = seats.length === 1, url = one ? shareLink(p, seats[0]) : undefined
+    const text = (one ? `Book ${seats[0]}, ${when}` : `Book one seat each, ${when}:\n` + seats.map(seat => `${seat}: ${shareLink(p, seat)}`).join('\n')) + tip
     if (navigator.share) return navigator.share({ text, url }).catch(() => {})
-    await navigator.clipboard.writeText(url).then(() => setNotice(`Link for ${seat} copied.`), () => setNotice(url))
+    const copy = url ?? text
+    await navigator.clipboard.writeText(copy).then(() => setNotice(`Link${one ? '' : 's'} for ${seats.join(', ')} copied.`), () => setNotice(copy))
   }
 
   const onBooked = (b: Booking, start: number, hours: number) => {
@@ -326,8 +330,12 @@ export default function App() {
   const bookUi = booking && (
     <BookDialog key={booking.seat + booking.start} inline={!!area} b={booking} area={AREA_OF.get(booking.seat)!} date={date} avail={avail[booking.seat] ?? []}
       code={data?.codes[booking.seat]} account={account} rest={booking.rest} fav={favs.has(booking.seat)} onFav={() => toggleFav(booking.seat)}
-      onShare={(seat, start, hours) => share({ seats: [], start, hours, date }, seat)}
-      onClose={() => setBooking(null)}
+      onShare={(seats, start, hours) => share({ seats: [], start, hours, date }, seats)}
+      onClose={() => {
+        setBooking(null)
+        // Leaving a seat opened from someone's shared link: forget it and go back to the normal view.
+        if (booking.isPartner && pending?.shared) { savePending(null); setPending(null); setDay(new Date().getHours() > HOURS[HOURS.length - 1] ? 'tomorrow' : 'today') }
+      }}
       onBooked={(start, hours) => {
         onBooked(booking, start, hours)
         if (booking.rest?.length) { const p = { seats: booking.rest, start, hours, date }; savePending(p); setPending(p) }
@@ -407,7 +415,7 @@ export default function App() {
                 <AlertDescription className="flex flex-wrap items-center gap-2">
                   <span>{pending.shared ? `Shared with you: book ${pending.seats[0]} on your account.` : `Send each person their seat's link, or switch to the next person's profile and book ${pending.seats[0]}.`}</span>
                   {pending.date === date && <Button size="xs" onClick={() => openSeat({ seat: pending.seats[0], start: pending.start, hours: pending.hours, isPartner: true })}>Book {pending.seats[0]}</Button>}
-                  {!pending.shared && <ShareSeats seats={pending.seats} small onShare={seat => share(pending, seat)} />}
+                  {!pending.shared && <ShareSeats seats={pending.seats} small onShare={seats => share(pending, seats)} />}
                   <ProfileMenu current={account?.name} profiles={profiles} />
                   <Button size="xs" variant="ghost" onClick={() => { savePending(null); setPending(null) }}>Dismiss</Button>
                 </AlertDescription>
@@ -719,19 +727,19 @@ function HourStrip({ name, a }: { name: string; a: boolean[] }) {
 }
 
 // One Share button. With several seats it opens a list to pick whose seat link to send.
-function ShareSeats({ seats, small, onShare }: { seats: string[]; small?: boolean; onShare: (seat: string) => void }) {
-  if (seats.length === 1) return <Button variant="outline" size={small ? 'xs' : 'default'} onClick={() => onShare(seats[0])}><Share />Share</Button>
+function ShareSeats({ seats, small, onShare }: { seats: string[]; small?: boolean; onShare: (seats: string[]) => void }) {
+  if (seats.length === 1) return <Button variant="outline" size={small ? 'xs' : 'default'} onClick={() => onShare(seats)}><Share />Share</Button>
   return (
-    <Select value="" onValueChange={onShare}>
+    <Select value="" onValueChange={v => onShare(v === '*' ? seats : [v])}>
       <SelectTrigger size={small ? 'sm' : 'default'} aria-label="Share a seat" className={cn('justify-center data-placeholder:text-foreground', !small && 'w-full sm:w-auto')}><Share />Share</SelectTrigger>
-      <SelectContent position="popper">{seats.map(seat => <SelectItem key={seat} value={seat}>Send {seat}</SelectItem>)}</SelectContent>
+      <SelectContent position="popper"><SelectItem value="*">Send all ({seats.join(', ')})</SelectItem>{seats.map(seat => <SelectItem key={seat} value={seat}>Send {seat}</SelectItem>)}</SelectContent>
     </Select>
   )
 }
 
 function BookDialog({ b, area, date, avail, code, account, rest, inline, fav, onFav, onShare, onClose, onBooked }: {
   b: Booking; area: Area; date: string; avail: boolean[]; code?: string; account: Account; rest?: string[]; inline?: boolean; fav: boolean; onFav: () => void
-  onShare: (seat: string, start: number, hours: number) => void
+  onShare: (seats: string[], start: number, hours: number) => void
   onClose: () => void; onBooked: (start: number, hours: number) => void
 }) {
   const starts = HOURS.map((_, i) => i).filter(i => avail[i])
@@ -786,7 +794,7 @@ function BookDialog({ b, area, date, avail, code, account, rest, inline, fav, on
         <Star className={cn('text-amber-500', fav && 'fill-current')} />{fav ? 'Favorite' : 'Add to favorites'}
       </Button>
       {/* Group: send the others their seats now; solo: send this seat to someone else. */}
-      {s != null && h > 0 && <ShareSeats seats={rest?.length ? rest : [b.seat]} onShare={seat => onShare(seat, s, h)} />}
+      {s != null && h > 0 && <ShareSeats seats={rest?.length ? rest : [b.seat]} onShare={seats => onShare(seats, s, h)} />}
       <Button variant="outline" onClick={onClose}>{inline ? 'Close' : 'Cancel'}</Button>
       {account
         ? <Button className="bg-[var(--cta)] hover:bg-[var(--cta)]/90" onClick={submit} disabled={busy || !h || !code}>{busy ? 'Booking…' : 'Book'}</Button>
