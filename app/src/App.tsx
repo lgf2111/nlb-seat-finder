@@ -822,7 +822,11 @@ function SettingsPage({ s, onChange, profiles, current, onRemove, onDone }: {
             {!profiles.length && <div className="text-sm text-muted-foreground">None yet. Sign in from the profile menu.</div>}
           </div>
         )}
-        <div className="flex justify-end pt-4"><Button size="sm" onClick={onDone}>Done</Button></div>
+        <div className="flex justify-between pt-4">
+          {/* Public GitHub issues: no email or account of ours exposed. Needs a GitHub account to post. */}
+          <Button variant="outline" size="sm" asChild><a href={`${REPO}/issues/new?body=${encodeURIComponent(`\n\n---\nVersion ${__VERSION__}`)}`} target="_blank" rel="noreferrer">Send feedback</a></Button>
+          <Button size="sm" onClick={onDone}>Done</Button>
+        </div>
       </CardContent>
     </Card>
   )
