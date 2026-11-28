@@ -34,6 +34,12 @@ const HourFill = ({ a }: { a: boolean[] }) => {
   return (
     <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden className="pointer-events-none absolute inset-0 size-full">
       {CLOCK.slice(0, 12).map((p, k) => <path key={k} d={`M50 50L${p}L${CLOCK[k + 1]}Z`} fill={wedge(k)} />)}
+      {/* Soft sheen: a glow around the number, deepening towards the rim, so each seat looks rounded rather than flat. */}
+      <radialGradient id="sf-shade" gradientUnits="userSpaceOnUse" cx="50" cy="44" r="64">
+        <stop offset="0" stopColor="#fff" stopOpacity=".4" /><stop offset=".45" stopColor="#fff" stopOpacity="0" />
+        <stop offset=".7" stopColor="#0f172a" stopOpacity="0" /><stop offset="1" stopColor="#0f172a" stopOpacity=".22" />
+      </radialGradient>
+      <rect width="100" height="100" fill="url(#sf-shade)" />
       {/* Ticks fade from solid at the rim to nothing inward. Same id in every seat, but every copy is identical. */}
       <radialGradient id="sf-tick" gradientUnits="userSpaceOnUse" cx="50" cy="50" r="58">
         <stop offset=".3" stopColor="#fff" stopOpacity="0" /><stop offset=".85" stopColor="#fff" stopOpacity=".9" />
