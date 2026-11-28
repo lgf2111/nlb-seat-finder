@@ -847,10 +847,15 @@ function SettingsPage({ s, onChange, profiles, current, onRemove, onDone }: {
   const row = (label: string, value: string, set: (v: string) => void, opts: [string, string][]) => (
     <div className="flex items-center justify-between gap-4 py-2">
       <span className="text-sm">{label}</span>
-      <Select value={value} onValueChange={set}>
+      {/* Two choices: show both at once instead of a dropdown. */}
+      {opts.length === 2 ? (
+        <ToggleGroup type="single" variant="outline" size="sm" value={value} onValueChange={v => v && set(v)} aria-label={label}>
+          {opts.map(([v, l]) => <ToggleGroupItem key={v} value={v}>{l}</ToggleGroupItem>)}
+        </ToggleGroup>
+      ) : <Select value={value} onValueChange={set}>
         <SelectTrigger size="sm" aria-label={label}><SelectValue /></SelectTrigger>
         <SelectContent>{opts.map(([v, l]) => <SelectItem key={v} value={v}>{l}</SelectItem>)}</SelectContent>
-      </Select>
+      </Select>}
     </div>
   )
   return (
@@ -864,7 +869,7 @@ function SettingsPage({ s, onChange, profiles, current, onRemove, onDone }: {
         {row('Navigation bar', s.nav, v => onChange({ ...s, nav: v as Settings['nav'] }), [['auto', 'Auto (bottom on phones)'], ['top', 'Top'], ['bottom', 'Bottom']])}
         {row('Start in', s.view, v => onChange({ ...s, view: v as Settings['view'] }), [['map', 'Map view'], ['list', 'List view']])}
         {row('Zones in list view show', s.zoneView, v => onChange({ ...s, zoneView: v as Settings['zoneView'] }), [['map', 'Map'], ['list', 'Seat list']])}
-        {row('Shared links', s.shareTip ? 'tip' : 'plain', v => onChange({ ...s, shareTip: v === 'tip' }), [['tip', 'Include install tip'], ['plain', 'Link only']])}
+        {row('Shared links', s.shareTip ? 'tip' : 'plain', v => onChange({ ...s, shareTip: v === 'tip' }), [['tip', 'With install tip'], ['plain', 'Link only']])}
         {row('Usual group size', String(s.people), v => onChange({ ...s, people: +v }), PEOPLE.map(n => [String(n), n === 1 ? 'Just me' : `${n} together`]))}
         <label className="block py-2">
           <span className="flex items-center justify-between text-sm">Favorite seats<span className="text-xs text-muted-foreground">{parseSeats(s.favs).size ? `${[...parseSeats(s.favs)].filter(n => AREA_OF.has(n)).length} seats` : ''}</span></span>
