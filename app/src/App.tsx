@@ -32,11 +32,16 @@ const hourFill = (a: boolean[]) => {
   const wedge = (k: number) => { const i = HOURS.indexOf(k < 8 ? k + 12 : k); return color(i >= 0 && a[i] ? len : 0) }
   // SVG, not conic-gradient: Safari renders thin conic stripes as uneven dotted lines. Stretched to the seat's box.
   const face = CLOCK.slice(0, 12).map((p, k) => `<path d="M50 50L${p}L${CLOCK[k + 1]}Z" fill="${wedge(k)}"/>`).join('')
-  const ticks = `<path d="${CLOCK.slice(0, 12).map(p => `M50 50L${p}`).join('')}" stroke="#fff" stroke-opacity=".6" stroke-width="1" vector-effect="non-scaling-stroke"/>`
+  const ticks = `<path d="${TICKS}" stroke="#fff" stroke-opacity=".6" stroke-width="1" vector-effect="non-scaling-stroke"/>`
   return `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" preserveAspectRatio="none">${face}${ticks}</svg>`)}") 0 0 / 100% 100% no-repeat`
 }
 // Clock rim points every 30° clockwise from 12 o'clock, far enough out to reach the box corners.
 const CLOCK = Array.from({ length: 13 }, (_, k) => `${(50 + 100 * Math.sin(k * Math.PI / 6)).toFixed(1)} ${(50 - 100 * Math.cos(k * Math.PI / 6)).toFixed(1)}`)
+// Hour ticks only near the rim, like a clock face: each starts 60% of the way from the centre to the box edge.
+const TICKS = CLOCK.slice(0, 12).map((p, k) => {
+  const s = Math.sin(k * Math.PI / 6), c = Math.cos(k * Math.PI / 6), r = 0.6 * 50 / Math.max(Math.abs(s), Math.abs(c))
+  return `M${(50 + r * s).toFixed(1)} ${(50 - r * c).toFixed(1)}L${p}`
+}).join('')
 const ymd = (d: Date) => [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-')
 const dateFor = (day: string) => { const d = new Date(); if (day === 'tomorrow') d.setDate(d.getDate() + 1); return ymd(d) }
 
