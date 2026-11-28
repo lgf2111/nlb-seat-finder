@@ -131,10 +131,18 @@ export default function App() {
 
   useEffect(() => { if (data) saveScan(data) }, [data]) // also keeps our own bookings in the cache
 
-  // Time filter: only hours inside [from, to) count as free everywhere (runs, colours, best seats, booking).
+  // Time filter: a seat counts as free only if it is free for every hour of [from, to) (today: from the current hour on,
+  // since earlier slots are over); then only those hours are free everywhere (runs, colours, best seats, booking).
   const [from, setFrom] = useState(HOURS[0])
   const [to, setTo] = useState(CLOSE)
-  const avail = useMemo(() => Object.fromEntries(Object.entries(data?.avail ?? {}).map(([k, a]) => [k, a.map((v, i) => v && HOURS[i] >= from && HOURS[i] < to)])), [data, from, to])
+  const avail = useMemo(() => {
+    const start = date === dateFor('today') ? Math.max(from, new Date().getHours()) : from
+    const want = (i: number) => HOURS[i] >= start && HOURS[i] < to
+    return Object.fromEntries(Object.entries(data?.avail ?? {}).map(([k, a]) => {
+      const all = a.every((v, i) => v || !want(i))
+      return [k, a.map((v, i) => all && v && want(i))]
+    }))
+  }, [data, from, to, date])
   const runs = useMemo(() => new Map(WRL_AREAS.flatMap(a => a.seats.map(s => [s[0], longestRun(avail[s[0]] ?? [])] as const))), [avail])
   const byZone = useMemo(() => new Map(WRL_AREAS.map(a => [a.id, groups(a.seats.map(([key, x, y]) => ({ key, x: x * a.w, y: y * a.h })), avail, people)])), [avail, people])
   const top = useMemo(() => [...byZone.values()].flat().sort((p, q) => q.run.len - p.run.len).slice(0, 30), [byZone])
