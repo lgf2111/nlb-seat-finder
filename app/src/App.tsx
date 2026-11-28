@@ -25,6 +25,8 @@ const span = (r: Run) => `${hh(HOURS[r.start])}–${hh(HOURS[r.start] + r.len)}`
 // red (1h) to green (all day); grey when fully booked
 // One emerald hue: pale for an hour or two, deep for free all day; light grey when fully booked.
 const color = (len: number, alpha = 1) => len ? `oklch(${0.86 - 0.24 * len / HOURS.length} ${0.08 + 0.06 * len / HOURS.length} 162 / ${alpha})` : `oklch(0.84 0.01 250 / ${alpha})`
+// Seat fill: one column per hour, left to right; free hours in the seat's usual shade, booked ones grey.
+const hourFill = (a: boolean[], len: number) => `linear-gradient(to right, ${HOURS.map((_, i) => `${color(a[i] ? len : 0)} ${i * 100 / HOURS.length}% ${(i + 1) * 100 / HOURS.length}%`).join(', ')})`
 const ymd = (d: Date) => [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-')
 const dateFor = (day: string) => { const d = new Date(); if (day === 'tomorrow') d.setDate(d.getDate() + 1); return ymd(d) }
 
@@ -580,8 +582,8 @@ function SeatPlan({ area, avail, runs, favs, selected, onSeat }: { area: Area; a
                     className={cn('absolute flex items-center justify-center overflow-hidden text-[10px] font-semibold text-slate-900 transition hover:brightness-110',
                       !SHAPES[name] && '-translate-x-1/2 -translate-y-1/2 rounded-sm border border-white shadow')}
                     style={SHAPES[name]
-                      ? { left: SHAPES[name].box[0] * 100 + '%', top: SHAPES[name].box[1] * 100 + '%', width: SHAPES[name].box[2] * 100 + '%', height: SHAPES[name].box[3] * 100 + '%', clipPath: SHAPES[name].clip, background: color(r.len) }
-                      : { left: x * 100 + '%', top: y * 100 + '%', width: w * 100 + '%', height: h * 100 + '%', background: color(r.len) }}>
+                      ? { left: SHAPES[name].box[0] * 100 + '%', top: SHAPES[name].box[1] * 100 + '%', width: SHAPES[name].box[2] * 100 + '%', height: SHAPES[name].box[3] * 100 + '%', clipPath: SHAPES[name].clip, background: hourFill(avail[name] ?? [], r.len) }
+                      : { left: x * 100 + '%', top: y * 100 + '%', width: w * 100 + '%', height: h * 100 + '%', background: hourFill(avail[name] ?? [], r.len) }}>
                     {name.slice(1)}
                   </button>
                 </TooltipTrigger>
