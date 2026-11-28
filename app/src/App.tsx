@@ -205,7 +205,7 @@ export default function App() {
         <header ref={navRef} className={cn(NAV[settings.nav].bar, 'z-[51] bg-background/85 backdrop-blur')}>
           <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-2 px-3 py-2 sm:gap-3 sm:px-4 sm:py-3">
             <button className="mr-auto text-left" onClick={() => { setAreaId(null); setShowSettings(false) }}>
-              <div className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Seat Finder</div>
+              <div className="text-xs font-medium uppercase tracking-wider text-primary">Seat Finder</div>
               <div className="text-base font-semibold leading-tight sm:text-lg">Woodlands Library</div>
             </button>
             {/* What to show: day, group size, view. */}
@@ -480,7 +480,7 @@ function BookDialog({ b, area, date, avail, code, account, rest, inline, onClose
     <>
       <Button variant="outline" onClick={onClose}>{inline ? 'Close' : 'Cancel'}</Button>
       {account
-        ? <Button onClick={submit} disabled={busy || !h || !code}>{busy ? 'Booking…' : 'Book'}</Button>
+        ? <Button className="bg-[var(--cta)] hover:bg-[var(--cta)]/90" onClick={submit} disabled={busy || !h || !code}>{busy ? 'Booking…' : 'Book'}</Button>
         : <Button onClick={login}><LogIn />Log in to book</Button>}
     </>
   )
