@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowUpDown, CalendarDays, ChevronDown, Clock, ChevronsUp, List, LogIn, LogOut, Map as MapIcon, RefreshCw, Settings as Gear, Star, UserPlus, UserRound, Users, X } from 'lucide-react'
+import { ArrowUpDown, CalendarDays, ChevronDown, Clock, ChevronsUp, List, LogIn, LogOut, Map as MapIcon, RefreshCw, Settings as Gear, Share, Star, UserPlus, UserRound, Users, X } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -29,7 +29,7 @@ const ymd = (d: Date) => [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n 
 const dateFor = (day: string) => { const d = new Date(); if (day === 'tomorrow') d.setDate(d.getDate() + 1); return ymd(d) }
 
 // Seats still to book for the rest of the group, each on that person's own account.
-type Pending = { seats: string[]; start: number; hours: number; date: string }
+type Pending = { seats: string[]; start: number; hours: number; date: string; shared?: boolean }
 // rest = the group's other seats, saved as Pending once this one is booked; isPartner = booking pending.seats[0].
 type Booking = { seat: string; start?: number; hours?: number; rest?: string[]; isPartner?: boolean }
 const PENDING = 'sfPendingPartner'
@@ -42,6 +42,18 @@ const loadPending = (): Pending | null => {
   } catch { return null }
 }
 const savePending = (p: Pending | null) => { try { p?.seats.length ? localStorage.setItem(PENDING, JSON.stringify(p)) : localStorage.removeItem(PENDING) } catch { /* storage blocked */ } }
+// Group link sent to a friend: /seatbooking/?seat=S215&date=2026-11-29&time=10&hours=2 opens that seat's booking.
+// Saved as Pending so it survives the NLB sign-in redirect; the params are then dropped so a reload doesn't reopen it.
+const LINK = ['seat', 'date', 'time', 'hours']
+const linked = ((): Pending | null => {
+  const q = new URLSearchParams(location.search), seat = q.get('seat') || '', date = q.get('date') || '', i = HOURS.indexOf(+(q.get('time') || 0))
+  if (!AREA_OF.has(seat) || i < 0 || ![dateFor('today'), dateFor('tomorrow')].includes(date)) return null // the app only shows these two days
+  const u = new URL(location.href); LINK.forEach(k => u.searchParams.delete(k)); history.replaceState(history.state, '', u)
+  const p = { seats: [seat], start: i, hours: Math.min(MAX_HOURS, +(q.get('hours') || 1) || 1), date, shared: true }
+  savePending(p)
+  return p
+})()
+const shareLink = (p: Pending, seat: string) => location.origin + '/seatbooking/?' + new URLSearchParams({ seat, date: p.date, time: String(HOURS[p.start]), hours: String(p.hours) })
 
 // Scan results are cached per date, so reloads, profile switches and day toggles don't hit NLB again.
 // Refresh always rescans. shortcut: stale after 10 min; seats booked by others meanwhile show as free until then.
@@ -80,7 +92,7 @@ const saveScan = (d: Scan) => { try { localStorage.setItem(SCAN + d.date, JSON.s
 
 export default function App() {
   // Today while the library is open; once it has closed (after the last slot), tomorrow.
-  const [day, setDay] = useState(() => new Date().getHours() > HOURS[HOURS.length - 1] ? 'tomorrow' : 'today')
+  const [day, setDay] = useState(() => linked ? (linked.date === dateFor('today') ? 'today' : 'tomorrow') : new Date().getHours() > HOURS[HOURS.length - 1] ? 'tomorrow' : 'today')
   const date = dateFor(day)
   const [data, setData] = useState<Scan | null>(null)
   const [progress, setProgress] = useState<number | null>(null)
@@ -88,7 +100,7 @@ export default function App() {
   const [nonce, setNonce] = useState(0)
   const [account, setAccount] = useState<Account>(null)
   const [areaId, setAreaId] = useState<number | null>(null)
-  const [booking, setBooking] = useState<Booking | null>(null)
+  const [booking, setBooking] = useState<Booking | null>(linked && { seat: linked.seats[0], start: linked.start, hours: linked.hours, isPartner: true })
   const [pending, setPending] = useState(loadPending)
   const [notice, setNotice] = useState(updated)
   const [whatsNew, setWhatsNew] = useState(false)
@@ -164,6 +176,12 @@ export default function App() {
   const area = WRL_AREAS.find(a => a.id === areaId)
 
   const openSeat = (b: Booking) => setBooking(b)
+  // iPhone share sheet (Messages etc.); desktop Chrome has no share sheet everywhere, so copy instead.
+  const share = async (p: Pending, seat: string) => {
+    const url = shareLink(p, seat), text = `Book ${seat}, ${span({ start: p.start, len: p.hours })} on ${p.date}`
+    if (navigator.share) return navigator.share({ text, url }).catch(() => {})
+    await navigator.clipboard.writeText(url).then(() => setNotice(`Link for ${seat} copied.`), () => setNotice(url))
+  }
 
   const onBooked = (b: Booking, start: number, hours: number) => {
     setBooking(null)
@@ -367,8 +385,9 @@ export default function App() {
                 <Users />
                 <AlertTitle>Group seat{pending.seats.length > 1 ? 's' : ''} {pending.seats.join(', ')}, {span({ start: pending.start, len: pending.hours })} on {pending.date}</AlertTitle>
                 <AlertDescription className="flex flex-wrap items-center gap-2">
-                  <span>Switch to the next person's profile, then book {pending.seats[0]}.</span>
+                  <span>{pending.shared ? `Shared with you: book ${pending.seats[0]} on your account.` : `Send each person their seat's link, or switch to the next person's profile and book ${pending.seats[0]}.`}</span>
                   {pending.date === date && <Button size="xs" onClick={() => openSeat({ seat: pending.seats[0], start: pending.start, hours: pending.hours, isPartner: true })}>Book {pending.seats[0]}</Button>}
+                  {!pending.shared && pending.seats.map(seat => <Button key={seat} size="xs" variant="outline" onClick={() => share(pending, seat)}><Share />Send {seat}</Button>)}
                   <ProfileMenu current={account?.name} profiles={profiles} />
                   <Button size="xs" variant="ghost" onClick={() => { savePending(null); setPending(null) }}>Dismiss</Button>
                 </AlertDescription>
