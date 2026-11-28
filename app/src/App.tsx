@@ -307,6 +307,7 @@ export default function App() {
   const bookUi = booking && (
     <BookDialog key={booking.seat + booking.start} inline={!!area} b={booking} area={AREA_OF.get(booking.seat)!} date={date} avail={avail[booking.seat] ?? []}
       code={data?.codes[booking.seat]} account={account} rest={booking.rest} fav={favs.has(booking.seat)} onFav={() => toggleFav(booking.seat)}
+      onShare={(seat, start, hours) => share({ seats: [], start, hours, date }, seat)}
       onClose={() => setBooking(null)}
       onBooked={(start, hours) => {
         onBooked(booking, start, hours)
@@ -697,8 +698,9 @@ function HourStrip({ name, a }: { name: string; a: boolean[] }) {
   )
 }
 
-function BookDialog({ b, area, date, avail, code, account, rest, inline, fav, onFav, onClose, onBooked }: {
+function BookDialog({ b, area, date, avail, code, account, rest, inline, fav, onFav, onShare, onClose, onBooked }: {
   b: Booking; area: Area; date: string; avail: boolean[]; code?: string; account: Account; rest?: string[]; inline?: boolean; fav: boolean; onFav: () => void
+  onShare: (seat: string, start: number, hours: number) => void
   onClose: () => void; onBooked: (start: number, hours: number) => void
 }) {
   const starts = HOURS.map((_, i) => i).filter(i => avail[i])
@@ -752,6 +754,9 @@ function BookDialog({ b, area, date, avail, code, account, rest, inline, fav, on
       <Button variant="ghost" className="sm:mr-auto" onClick={onFav} aria-pressed={fav}>
         <Star className={cn('text-amber-500', fav && 'fill-current')} />{fav ? 'Favorite' : 'Add to favorites'}
       </Button>
+      {/* Group: send the others their seats now; solo: send this seat to someone else. */}
+      {s != null && h > 0 && (rest?.length ? rest : [b.seat]).map(seat =>
+        <Button key={seat} variant="outline" onClick={() => onShare(seat, s, h)}><Share />{rest?.length ? `Send ${seat}` : 'Share'}</Button>)}
       <Button variant="outline" onClick={onClose}>{inline ? 'Close' : 'Cancel'}</Button>
       {account
         ? <Button className="bg-[var(--cta)] hover:bg-[var(--cta)]/90" onClick={submit} disabled={busy || !h || !code}>{busy ? 'Booking…' : 'Book'}</Button>
