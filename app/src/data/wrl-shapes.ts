@@ -9,7 +9,9 @@ export const SHAPES: Record<string, { box: [number, number, number, number]; cli
   const p = pts.split(' ').map(q => q.split(',').map(Number))
   const xs = p.map(q => q[0]), ys = p.map(q => q[1])
   const l = Math.min(...xs), t = Math.min(...ys), w = Math.max(...xs) - l, h = Math.max(...ys) - t
-  const rel = p.map(([x, y]) => [((x - l) / w * 100).toFixed(1), ((y - t) / h * 100).toFixed(1)])
+  // Pulled in by GAP thousandths per side so the plan's dark outline shows between neighbouring seats.
+  const GAP = 4, sx = 1 - 2 * GAP / w, sy = 1 - 2 * GAP / h
+  const rel = p.map(([x, y]) => [(50 + ((x - l) / w * 100 - 50) * sx).toFixed(1), (50 + ((y - t) / h * 100 - 50) * sy).toFixed(1)])
   const clip = `polygon(${rel.map(([x, y]) => `${x}% ${y}%`).join(',')})`
   return ['S' + n, { box: [l / 1000, t / 1000, w / 1000, h / 1000], clip, pts: rel.map(q => q.join(',')).join(' ') }]
 }))
