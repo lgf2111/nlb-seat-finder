@@ -1,5 +1,6 @@
 # Every push to main rebuilds the userscript and force-pushes it to the `userscript` branch,
-# which is where the script's @updateURL points. The version is 1.0.<run number>, so it always goes up.
+# which is where the script's @updateURL points. GitHub Pages serves that branch at nlb.leeguanfeng.com
+# (install page + script). The version is 1.0.<run number>, so it always goes up.
 name: Build userscript
 on:
   push:
@@ -27,6 +28,7 @@ jobs:
         working-directory: dist
         run: |
           git init -q -b userscript
-          git add nlb-seat-finder.user.js
+          cp ../scripts/install.html index.html && echo nlb.leeguanfeng.com > CNAME
+          git add nlb-seat-finder.user.js index.html icon128.png CNAME
           git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -qm "Build ${GITHUB_SHA::7}"
           git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" userscript
