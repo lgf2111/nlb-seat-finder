@@ -15,11 +15,14 @@ writeFileSync(new URL('nlb-seat-finder.user.js', dist), `// ==UserScript==
 // @description  Floor-plan seat finder for Woodlands Library on the NLB seat booking page.
 // @match        https://www.nlb.gov.sg/seatbooking/*
 // @run-at       document-idle
-// @inject-into  page
+// @inject-into  content
 // @grant        none
 // @updateURL    ${url}
 // @downloadURL  ${url}
 // ==/UserScript==
 // Adopted sheet, like the extension's manifest CSS: not in document.styleSheets, so main.tsx leaves it on.
 { const s = new CSSStyleSheet(); s.replaceSync(${JSON.stringify(css)}); document.adoptedStyleSheets = [...document.adoptedStyleSheets, s] }
-${js}`)
+// NLB's CSP blocks page-injected scripts, so we run in Safari's content world; hide its chrome object so nlb.ts doesn't take this for the extension.
+{ const chrome = undefined;
+${js}
+}`)
