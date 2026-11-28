@@ -53,6 +53,10 @@ const linked = ((): Pending | null => {
   savePending(p)
   return p
 })()
+// NLB releases tomorrow's seats at 12:00 noon; before that, searching tomorrow fails with a validation error.
+const early = () => new Date().getHours() < 12
+const EARLY = "Tomorrow's seats open at 12:00 noon today."
+const linkOpen = linked && (linked.date === dateFor('today') || !early()) ? linked : null // too early: just keep it as Pending
 const shareLink = (p: Pending, seat: string) => location.origin + '/seatbooking/?' + new URLSearchParams({ seat, date: p.date, time: String(HOURS[p.start]), hours: String(p.hours) })
 
 // Scan results are cached per date, so reloads, profile switches and day toggles don't hit NLB again.
@@ -92,7 +96,7 @@ const saveScan = (d: Scan) => { try { localStorage.setItem(SCAN + d.date, JSON.s
 
 export default function App() {
   // Today while the library is open; once it has closed (after the last slot), tomorrow.
-  const [day, setDay] = useState(() => linked ? (linked.date === dateFor('today') ? 'today' : 'tomorrow') : new Date().getHours() > HOURS[HOURS.length - 1] ? 'tomorrow' : 'today')
+  const [day, setDay] = useState(() => linkOpen ? (linkOpen.date === dateFor('today') ? 'today' : 'tomorrow') : new Date().getHours() > HOURS[HOURS.length - 1] ? 'tomorrow' : 'today')
   const date = dateFor(day)
   const [data, setData] = useState<Scan | null>(null)
   const [progress, setProgress] = useState<number | null>(null)
@@ -100,9 +104,9 @@ export default function App() {
   const [nonce, setNonce] = useState(0)
   const [account, setAccount] = useState<Account>(null)
   const [areaId, setAreaId] = useState<number | null>(null)
-  const [booking, setBooking] = useState<Booking | null>(linked && { seat: linked.seats[0], start: linked.start, hours: linked.hours, isPartner: true })
+  const [booking, setBooking] = useState<Booking | null>(linkOpen && { seat: linkOpen.seats[0], start: linkOpen.start, hours: linkOpen.hours, isPartner: true })
   const [pending, setPending] = useState(loadPending)
-  const [notice, setNotice] = useState(updated)
+  const [notice, setNotice] = useState(linked && !linkOpen ? EARLY : updated)
   const [whatsNew, setWhatsNew] = useState(false)
   const [settings, setSettingsState] = useState(loadSettings)
   const setSettings = (s: Settings) => { saveSettings(s); setSettingsState(s) }
@@ -339,7 +343,7 @@ export default function App() {
             </button>
             {/* What to show: day, group size, view. */}
             <div className="order-last flex w-full items-center gap-1 sm:order-none sm:w-auto sm:gap-3">
-            <Button variant="outline" size="sm" className="sm:w-28" onClick={() => setDay(d => d === 'today' ? 'tomorrow' : 'today')}
+            <Button variant="outline" size="sm" className="sm:w-28" onClick={() => day === 'today' && early() ? setNotice(EARLY) : setDay(d => d === 'today' ? 'tomorrow' : 'today')}
               aria-label={`Showing ${day}, ${date}. Switch day`} title={date}>
               <CalendarDays className="hidden sm:block" />{day === 'today' ? 'Today' : 'Tomorrow'}
             </Button>
