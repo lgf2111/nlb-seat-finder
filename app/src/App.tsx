@@ -62,6 +62,17 @@ const NAV = {
   auto: { bar: 'max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:border-t sm:sticky sm:top-0 sm:border-b', main: 'max-sm:pb-32' },
 }
 
+// Last version this browser ran; a different one means the script just updated. Local builds (0.0.0) are ignored.
+declare const __VERSION__: string
+const updated = (() => {
+  try {
+    const old = localStorage.getItem('sfVersion')
+    if (__VERSION__ === '0.0.0') return ''
+    localStorage.setItem('sfVersion', __VERSION__)
+    return old && old !== __VERSION__ ? `Updated from ${old} to ${__VERSION__}.` : ''
+  } catch { return '' }
+})()
+
 const saveScan = (d: Scan) => { try { localStorage.setItem(SCAN + d.date, JSON.stringify(d)) } catch { /* storage blocked: no cache */ } }
 
 export default function App() {
@@ -76,7 +87,7 @@ export default function App() {
   const [areaId, setAreaId] = useState<number | null>(null)
   const [booking, setBooking] = useState<Booking | null>(null)
   const [pending, setPending] = useState(loadPending)
-  const [notice, setNotice] = useState('')
+  const [notice, setNotice] = useState(updated)
   const [settings, setSettingsState] = useState(loadSettings)
   const setSettings = (s: Settings) => { saveSettings(s); setSettingsState(s) }
   const [showSettings, setShowSettings] = useState(false)
