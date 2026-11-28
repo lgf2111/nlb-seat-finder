@@ -52,8 +52,8 @@ const loadScan = (date: string): Scan | null => {
 }
 // User settings. nav 'auto' = bottom bar on phones (thumb reach), top bar from sm up.
 // favs = favourite seats as typed, e.g. "S1-S12, S20".
-type Settings = { nav: 'auto' | 'top' | 'bottom'; view: 'map' | 'list'; people: number; lowFirst: boolean; favs: string }
-const SETTINGS = 'sfSettings', DEFAULTS: Settings = { nav: 'auto', view: 'map', people: 1, lowFirst: false, favs: '' }
+type Settings = { nav: 'auto' | 'top' | 'bottom'; view: 'map' | 'list'; people: number; lowFirst: boolean; favs: string; zoneView: 'map' | 'list' }
+const SETTINGS = 'sfSettings', DEFAULTS: Settings = { nav: 'auto', view: 'map', people: 1, lowFirst: false, favs: '', zoneView: 'map' }
 const loadSettings = (): Settings => { try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(SETTINGS) || '{}') } } catch { return DEFAULTS } }
 const saveSettings = (s: Settings) => { try { localStorage.setItem(SETTINGS, JSON.stringify(s)) } catch { /* storage blocked */ } }
 const NAV = {
@@ -183,7 +183,9 @@ export default function App() {
   )
 
   // List view: a section per level (L3 down to L1), each with collapsed zones; each zone toggles its own list/map.
-  const [zoneMaps, setZoneMaps] = useState<Set<number>>(new Set())
+  const defaultMaps = () => new Set(settings.zoneView === 'map' ? WRL_AREAS.map(a => a.id) : [])
+  const [zoneMaps, setZoneMaps] = useState(defaultMaps)
+  useEffect(() => setZoneMaps(defaultMaps()), [settings.zoneView]) // eslint-disable-line react-hooks/exhaustive-deps
   const allMaps = zoneMaps.size === WRL_AREAS.length
   const setZoneMap = (id: number, on: boolean) => setZoneMaps(m => { const n = new Set(m); if (on) n.add(id); else n.delete(id); return n })
   const zoneList = (
@@ -757,6 +759,7 @@ function SettingsPage({ s, onChange, profiles, current, onRemove, onDone }: {
       <CardContent className="divide-y">
         {row('Navigation bar', s.nav, v => onChange({ ...s, nav: v as Settings['nav'] }), [['auto', 'Auto (bottom on phones)'], ['top', 'Top'], ['bottom', 'Bottom']])}
         {row('Start in', s.view, v => onChange({ ...s, view: v as Settings['view'] }), [['map', 'Map view'], ['list', 'List view']])}
+        {row('Zones in list view show', s.zoneView, v => onChange({ ...s, zoneView: v as Settings['zoneView'] }), [['map', 'Map'], ['list', 'Seat list']])}
         {row('Usual group size', String(s.people), v => onChange({ ...s, people: +v }), PEOPLE.map(n => [String(n), n === 1 ? 'Just me' : `${n} together`]))}
         <label className="block py-2">
           <span className="flex items-center justify-between text-sm">Favorite seats<span className="text-xs text-muted-foreground">{parseSeats(s.favs).size ? `${[...parseSeats(s.favs)].filter(n => AREA_OF.has(n)).length} seats` : ''}</span></span>
