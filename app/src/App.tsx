@@ -212,7 +212,7 @@ export default function App() {
   const best = (
     <div className="h-fit space-y-2 lg:sticky lg:top-20">
     {/* Phones: the card peeks above the bottom nav; this nudges people to swipe up to it. */}
-    <button className={cn('fixed inset-x-0 bottom-[calc(var(--sf-nav-b,0px)+0.25rem)] z-50 mx-auto flex w-fit flex-col items-center rounded-full bg-background/85 px-3 pb-1 text-xs text-muted-foreground shadow-sm backdrop-blur transition-opacity lg:hidden',
+    <button className={cn('fixed inset-x-0 bottom-[calc(var(--sf-nav-b,0px)+0.5rem)] z-50 mx-auto flex w-fit flex-col items-center gap-0.5 rounded-full bg-background/85 px-5 py-2 text-xs text-muted-foreground shadow-sm backdrop-blur transition-opacity lg:hidden',
       bestSeen && 'pointer-events-none opacity-0')} aria-label="Scroll to best seats" aria-hidden={bestSeen}
       onClick={() => bestRef.current?.scrollIntoView({ behavior: 'smooth' })}>
       <ChevronsUp className="sf-nudge size-6 text-primary" />Swipe up for best seats
