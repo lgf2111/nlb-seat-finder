@@ -65,12 +65,14 @@ const NAV = {
 // Last version this browser has seen; a different one means the script just updated. Local builds (0.0.0) are ignored.
 // Marked seen only once the toast closes in the visible page, so a sign-in redirect or NLB's hidden frame can't use it up.
 declare const __VERSION__: string
+declare const __CHANGES__: { v: string; sha: string; msg: string }[]
 const seeVersion = () => { try { if (__VERSION__ !== '0.0.0') localStorage.setItem('sfVersion', __VERSION__) } catch { /* storage blocked */ } }
+let oldVersion = ''
 const updated = (() => {
   try {
-    const old = localStorage.getItem('sfVersion')
+    const old = oldVersion = localStorage.getItem('sfVersion') || ''
     if (!old) seeVersion() // first install: nothing to announce
-    return old && old !== __VERSION__ && __VERSION__ !== '0.0.0' && window === window.top ? `Updated from ${old} to ${__VERSION__}.` : ''
+    return old && old !== __VERSION__ && __VERSION__ !== '0.0.0' && window === window.top ? `Updated from ${old} to ${__VERSION__}. Tap to see what's new.` : ''
   } catch { return '' }
 })()
 
@@ -89,6 +91,7 @@ export default function App() {
   const [booking, setBooking] = useState<Booking | null>(null)
   const [pending, setPending] = useState(loadPending)
   const [notice, setNotice] = useState(updated)
+  const [whatsNew, setWhatsNew] = useState(false)
   const [settings, setSettingsState] = useState(loadSettings)
   const setSettings = (s: Settings) => { saveSettings(s); setSettingsState(s) }
   const [showSettings, setShowSettings] = useState(false)
@@ -393,7 +396,9 @@ export default function App() {
         </svg>
         {area && <ZoneView area={area} avail={avail} runs={runs} favs={favs} selected={booking?.seat} onClose={() => { setAreaId(null); setBooking(null) }} onSeat={seat => setBooking({ seat })}>{bookUi}</ZoneView>}
         {!area && bookUi}
-        {notice && <Toast text={notice} onClose={() => { if (notice === updated) seeVersion(); setNotice('') }} />}
+        {notice && <Toast text={notice} onClose={() => { if (notice === updated) seeVersion(); setNotice('') }}
+          onClick={notice === updated ? () => { seeVersion(); setNotice(''); setWhatsNew(true) } : undefined} />}
+        <WhatsNew open={whatsNew} onClose={() => setWhatsNew(false)} />
       </div>
     </TooltipProvider>
   )
@@ -560,13 +565,41 @@ function SeatPlan({ area, avail, runs, favs, selected, onSeat }: { area: Area; a
 }
 
 // Short-lived message at the top of the screen (clear of the bottom nav on phones).
-function Toast({ text, onClose }: { text: string; onClose: () => void }) {
+function Toast({ text, onClose, onClick }: { text: string; onClose: () => void; onClick?: () => void }) {
   useEffect(() => { const t = setTimeout(onClose, 6000); return () => clearTimeout(t) }, [text])
   return (
     <div role="status" className="fixed inset-x-3 top-3 z-[60] mx-auto flex max-w-sm items-center gap-2 rounded-lg border bg-popover px-4 py-3 text-sm shadow-lg animate-in fade-in-0 slide-in-from-top-2">
-      <span className="flex-1">{text}</span>
+      {onClick ? <button className="flex-1 text-left" onClick={onClick}>{text}</button> : <span className="flex-1">{text}</span>}
       <Button variant="ghost" size="icon-xs" aria-label="Dismiss" onClick={onClose}><X /></Button>
     </div>
+  )
+}
+
+// What changed between the version this browser last saw and this one: one line per release (its head commit message).
+// shortcut: a push with several commits shows only the last one's message; the GitHub link has them all.
+const REPO = 'https://github.com/lgf2111/nlb-seat-finder'
+const patch = (v: string) => +v.split('.')[2] || 0
+function WhatsNew({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const notes = __CHANGES__.filter(c => patch(c.v) > patch(oldVersion) && patch(c.v) <= patch(__VERSION__))
+  const oldSha = __CHANGES__.find(c => c.v === oldVersion)?.sha, newSha = __CHANGES__.find(c => c.v === __VERSION__)?.sha
+  const link = oldSha && newSha ? `${REPO}/compare/${oldSha}...${newSha}` : `${REPO}/commits/main`
+  return (
+    <Dialog open={open} onOpenChange={o => !o && onClose()}>
+      <DialogContent className="max-h-[80vh] overflow-auto">
+        <DialogHeader>
+          <DialogTitle>What's new</DialogTitle>
+          <DialogDescription>{oldVersion} → {__VERSION__}</DialogDescription>
+        </DialogHeader>
+        <ul className="space-y-2 text-sm">
+          {notes.map(c => <li key={c.v} className="flex gap-3"><span className="w-14 shrink-0 text-muted-foreground tabular-nums">{c.v}</span><span>{c.msg}</span></li>)}
+          {!notes.length && <li className="text-muted-foreground">No notes for this update.</li>}
+        </ul>
+        <DialogFooter>
+          <Button variant="outline" asChild><a href={link} target="_blank" rel="noreferrer">See changes on GitHub</a></Button>
+          <Button onClick={onClose}>Done</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }
 
