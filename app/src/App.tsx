@@ -200,10 +200,11 @@ export default function App() {
   // iPhone share sheet (Messages etc.); desktop Chrome has no share sheet everywhere, so copy instead.
   // Several seats go out as one message, one link per line.
   const share = async (p: Pending, seats: string[]) => {
-    const when = `${span({ start: p.start, len: p.hours })} on ${p.date}`, tip = settings.shareTip ? `\n\n${seats.length > 1 ? 'The links need' : 'The link needs'} NLB Seat Finder. Install it from ${SITE} first, or ${seats.length > 1 ? 'they open' : 'it opens'} NLB's normal page.` : ''
+    // Tip goes first: chat apps preview the first link in the message, so it shows the install page's card.
+    const when = `${span({ start: p.start, len: p.hours })} on ${p.date}`, tip = settings.shareTip ? `Install NLB Seat Finder first: ${SITE}\n(without it, ${seats.length > 1 ? 'the links open' : 'the link opens'} NLB's normal page)\n\n` : ''
     // Link inside the text, not as share()'s url: apps like WhatsApp and Copy keep only the url and drop the text (and the tip).
     const one = seats.length === 1
-    const text = (one ? `Book ${seats[0]}, ${when}:\n${shareLink(p, seats[0])}` : `Book one seat each, ${when}:\n` + seats.map(seat => `${seat}: ${shareLink(p, seat)}`).join('\n')) + tip
+    const text = tip + (one ? `Book ${seats[0]}, ${when}:\n${shareLink(p, seats[0])}` : `Book one seat each, ${when}:\n` + seats.map(seat => `${seat}: ${shareLink(p, seat)}`).join('\n'))
     if (navigator.share) return navigator.share({ text }).catch(() => {})
     await navigator.clipboard.writeText(text).then(() => setNotice(`Link${one ? '' : 's'} for ${seats.join(', ')} copied.`), () => setNotice(text))
   }
