@@ -392,7 +392,7 @@ export default function App() {
                 <AlertDescription className="flex flex-wrap items-center gap-2">
                   <span>{pending.shared ? `Shared with you: book ${pending.seats[0]} on your account.` : `Send each person their seat's link, or switch to the next person's profile and book ${pending.seats[0]}.`}</span>
                   {pending.date === date && <Button size="xs" onClick={() => openSeat({ seat: pending.seats[0], start: pending.start, hours: pending.hours, isPartner: true })}>Book {pending.seats[0]}</Button>}
-                  {!pending.shared && pending.seats.map(seat => <Button key={seat} size="xs" variant="outline" onClick={() => share(pending, seat)}><Share />Send {seat}</Button>)}
+                  {!pending.shared && <ShareSeats seats={pending.seats} small onShare={seat => share(pending, seat)} />}
                   <ProfileMenu current={account?.name} profiles={profiles} />
                   <Button size="xs" variant="ghost" onClick={() => { savePending(null); setPending(null) }}>Dismiss</Button>
                 </AlertDescription>
@@ -702,6 +702,17 @@ function HourStrip({ name, a }: { name: string; a: boolean[] }) {
   )
 }
 
+// One Share button. With several seats it opens a list to pick whose seat link to send.
+function ShareSeats({ seats, small, onShare }: { seats: string[]; small?: boolean; onShare: (seat: string) => void }) {
+  if (seats.length === 1) return <Button variant="outline" size={small ? 'xs' : 'default'} onClick={() => onShare(seats[0])}><Share />Share</Button>
+  return (
+    <Select value="" onValueChange={onShare}>
+      <SelectTrigger size={small ? 'sm' : 'default'} aria-label="Share a seat" className={cn('justify-center data-placeholder:text-foreground', !small && 'w-full sm:w-auto')}><Share />Share</SelectTrigger>
+      <SelectContent position="popper">{seats.map(seat => <SelectItem key={seat} value={seat}>Send {seat}</SelectItem>)}</SelectContent>
+    </Select>
+  )
+}
+
 function BookDialog({ b, area, date, avail, code, account, rest, inline, fav, onFav, onShare, onClose, onBooked }: {
   b: Booking; area: Area; date: string; avail: boolean[]; code?: string; account: Account; rest?: string[]; inline?: boolean; fav: boolean; onFav: () => void
   onShare: (seat: string, start: number, hours: number) => void
@@ -759,8 +770,7 @@ function BookDialog({ b, area, date, avail, code, account, rest, inline, fav, on
         <Star className={cn('text-amber-500', fav && 'fill-current')} />{fav ? 'Favorite' : 'Add to favorites'}
       </Button>
       {/* Group: send the others their seats now; solo: send this seat to someone else. */}
-      {s != null && h > 0 && (rest?.length ? rest : [b.seat]).map(seat =>
-        <Button key={seat} variant="outline" onClick={() => onShare(seat, s, h)}><Share />{rest?.length ? `Send ${seat}` : 'Share'}</Button>)}
+      {s != null && h > 0 && <ShareSeats seats={rest?.length ? rest : [b.seat]} onShare={seat => onShare(seat, s, h)} />}
       <Button variant="outline" onClick={onClose}>{inline ? 'Close' : 'Cancel'}</Button>
       {account
         ? <Button className="bg-[var(--cta)] hover:bg-[var(--cta)]/90" onClick={submit} disabled={busy || !h || !code}>{busy ? 'Booking…' : 'Book'}</Button>
