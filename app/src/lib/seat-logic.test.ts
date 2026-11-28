@@ -1,6 +1,6 @@
 // node src/lib/seat-logic.test.ts
 import assert from 'node:assert'
-import { longestRun, runFrom, groups } from './seat-logic.ts'
+import { longestRun, runFrom, groups, parseSeats } from './seat-logic.ts'
 
 assert.deepStrictEqual(longestRun([0, 1, 1, 0, 1, 1, 1].map(Boolean)), { start: 4, len: 3 })
 assert.deepStrictEqual(longestRun([true, true]), { start: 0, len: 2 })
@@ -20,3 +20,6 @@ assert.deepStrictEqual(p[0].run, { start: 1, len: 2 })
 assert.deepStrictEqual(groups(seats, avail, 3).map(key), ['abe'])
 assert.deepStrictEqual(groups(seats, avail, 3)[0].run, { start: 2, len: 1 })
 console.log('ok')
+
+assert.deepStrictEqual([...parseSeats('S1-S3, r5 S9–7,junk, S2-R4')], ['S1', 'S2', 'S3', 'R5', 'S7', 'S8', 'S9'])
+assert.deepStrictEqual([...parseSeats('')], [])

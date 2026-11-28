@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowUpDown, CalendarDays, ChevronDown, Clock, ChevronsUp, List, LogIn, Map as MapIcon, RefreshCw, Settings as Gear, UserRound, Users, X } from 'lucide-react'
+import { ArrowUpDown, CalendarDays, ChevronDown, Clock, ChevronsUp, List, LogIn, Map as MapIcon, RefreshCw, Settings as Gear, Star, UserRound, Users, X } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -11,7 +11,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { LEVEL_PLANS, WRL_AREAS, type Area } from '@/data/wrl'
 import { SHAPES } from '@/data/wrl-shapes'
 import { HOURS, IMG, MAX_HOURS, addAccount, book, canSwitch, getAccount, hh, listProfiles, login, logout, removeProfile, resumeSwitch, saveProfile, scan, switchTo, type Account, type Avail } from '@/lib/nlb'
-import { groups, longestRun, runFrom, type Group, type Run } from '@/lib/seat-logic'
+import { groups, longestRun, parseSeats, runFrom, type Group, type Run } from '@/lib/seat-logic'
 import { cn } from '@/lib/utils'
 
 const LEVELS = [...new Set(WRL_AREAS.map(a => a.level))].sort((a, b) => b - a) // highest on top, Level 1 at the bottom
@@ -51,8 +51,9 @@ const loadScan = (date: string): Scan | null => {
   try { const d = JSON.parse(localStorage.getItem(SCAN + date) || 'null'); return d && Date.now() - d.at < TTL ? d : null } catch { return null }
 }
 // User settings. nav 'auto' = bottom bar on phones (thumb reach), top bar from sm up.
-type Settings = { nav: 'auto' | 'top' | 'bottom'; view: 'map' | 'list'; people: number; lowFirst: boolean }
-const SETTINGS = 'sfSettings', DEFAULTS: Settings = { nav: 'auto', view: 'map', people: 1, lowFirst: false }
+// favs = favourite seats as typed, e.g. "S1-S12, S20".
+type Settings = { nav: 'auto' | 'top' | 'bottom'; view: 'map' | 'list'; people: number; lowFirst: boolean; favs: string }
+const SETTINGS = 'sfSettings', DEFAULTS: Settings = { nav: 'auto', view: 'map', people: 1, lowFirst: false, favs: '' }
 const loadSettings = (): Settings => { try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(SETTINGS) || '{}') } } catch { return DEFAULTS } }
 const saveSettings = (s: Settings) => { try { localStorage.setItem(SETTINGS, JSON.stringify(s)) } catch { /* storage blocked */ } }
 const NAV = {
@@ -128,6 +129,7 @@ export default function App() {
   // Collapsed sidebar: just the best seat (or group) from each zone.
   const topPerZone = useMemo(() => [...byZone.values()].flatMap(g => g.slice(0, 1)).sort((p, q) => q.run.len - p.run.len), [byZone])
   const [showAllBest, setShowAllBest] = useState(false)
+  const favs = useMemo(() => new Set([...parseSeats(settings.favs)].filter(n => AREA_OF.has(n))), [settings.favs])
   const noneFree = !!data && ![...runs.values()].some(r => r.len)
   // Phones: the swipe hint is pinned above the bottom nav until the Best seats card scrolls into view.
   const bestRef = useRef<HTMLDivElement>(null)
@@ -173,6 +175,17 @@ export default function App() {
           <ArrowUpDown />{settings.lowFirst ? 'Level 1 → 3' : 'Level 3 → 1'}
         </Button>
       </div>
+      {favs.size > 0 && (
+        <section className="space-y-2">
+          <h2 className="flex items-center gap-1.5 px-1 text-sm font-semibold uppercase tracking-wider text-muted-foreground"><Star className="size-4 fill-current" />Favorites</h2>
+          <div className="grid gap-x-8 rounded-xl border bg-card px-4 py-1 sm:grid-cols-2">
+            {[...favs].sort((p, q) => runs.get(q)!.len - runs.get(p)!.len).map(n => (
+              <Row key={n} title={n} sub={AREA_OF.get(n)!.name} run={runs.get(n)!} loaded={!!data}
+                onClick={() => runs.get(n)!.len && openSeat({ seat: n, start: runs.get(n)!.start, hours: Math.min(runs.get(n)!.len, MAX_HOURS) })} />
+            ))}
+          </div>
+        </section>
+      )}
       {(settings.lowFirst ? [...LEVELS].reverse() : LEVELS).map(level => (
         <section key={level} className="space-y-2">
           <h2 className="px-1 text-sm font-semibold uppercase tracking-wider text-muted-foreground">Level {level}</h2>
@@ -327,7 +340,7 @@ export default function App() {
             {error && <Alert variant="destructive"><AlertTitle>Could not load seats</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
             {noneFree && <Alert><AlertTitle>No free seats on {date}{from > HOURS[0] || to < CLOSE ? `, ${hh(from)}–${hh(to)}` : ''}</AlertTitle><AlertDescription>Tomorrow's seats are released at 12:00 noon.</AlertDescription></Alert>}
 
-            {view === 'list' ? zoneList : <Floors runs={runs} loaded={!!data} onZone={setAreaId} />}
+            {view === 'list' ? zoneList : <Floors runs={runs} favs={favs} loaded={!!data} onZone={setAreaId} />}
           </div>
           {view === 'map' && best}
           </>}
@@ -351,19 +364,35 @@ export default function App() {
   )
 }
 
-function Row({ title, sub, run, onClick }: { title: string; sub: string; run: Run; onClick: () => void }) {
+function Row({ title, sub, run, onClick, loaded = true }: { title: string; sub: string; run: Run; onClick: () => void; loaded?: boolean }) {
   return (
-    <button onClick={onClick} className="flex w-full items-center gap-3 border-b py-2 text-left transition-colors hover:bg-muted/60">
+    <button onClick={onClick} aria-disabled={!run.len} className="flex w-full items-center gap-3 border-b py-2 text-left transition-colors hover:bg-muted/60">
       <span className="size-2.5 shrink-0 rounded-full" style={{ background: color(run.len) }} />
       <span className="min-w-0 flex-1">
         <span className="block text-sm font-medium">{title}</span>
         <span className="block text-xs text-muted-foreground">{sub}</span>
       </span>
       <span className="text-right text-xs tabular-nums">
-        <span className="block font-medium">{run.len}h</span>
-        <span className="block text-muted-foreground">{span(run)}</span>
+        {run.len ? <>
+          <span className="block font-medium">{run.len}h</span>
+          <span className="block text-muted-foreground">{span(run)}</span>
+        </> : <span className="text-muted-foreground">{loaded ? 'Booked' : '…'}</span>}
       </span>
     </button>
+  )
+}
+
+// Map key: zone colours, and the favourite stars when any are set.
+function Legend({ hasFavs }: { hasFavs: boolean }) {
+  const dot = (len: number, label: string) => <span className="flex items-center gap-1"><span className="size-2.5 rounded-full" style={{ background: color(len) }} />{label}</span>
+  return (
+    <div className="mb-4 flex w-full max-w-[656px] flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+      {dot(HOURS.length, 'Free all day')}{dot(2, 'A few hours')}{dot(0, 'Booked')}
+      {hasFavs ? <>
+        <span className="flex items-center gap-1"><Star className="size-3 fill-current text-amber-500" />Favorite free</span>
+        <span className="flex items-center gap-1"><Star className="size-3 text-amber-500" />Favorites booked</span>
+      </> : <span className="flex items-center gap-1"><Star className="size-3" />Set favorites in Settings</span>}
+    </div>
   )
 }
 
@@ -371,9 +400,10 @@ const Empty = ({ loaded }: { loaded: boolean }) =>
   <p className="py-6 text-center text-sm text-muted-foreground">{loaded ? 'Nothing free.' : 'Scanning seats…'}</p>
 
 // Home: every level as a tilted plate, highest on top. Zones are tinted by their best free stretch.
-function Floors({ runs, loaded, onZone }: { runs: Map<string, Run>; loaded: boolean; onZone: (id: number) => void }) {
+function Floors({ runs, favs, loaded, onZone }: { runs: Map<string, Run>; favs: Set<string>; loaded: boolean; onZone: (id: number) => void }) {
   return (
     <div className="flex flex-col items-center pb-10 pt-2">
+      <Legend hasFavs={favs.size > 0} />
       {LEVELS.map((lv, i) => {
         const zones = WRL_AREAS.filter(a => a.level === lv)
         const free = zones.flatMap(a => a.seats).filter(s => runs.get(s[0])?.len).length
@@ -399,14 +429,16 @@ function Floors({ runs, loaded, onZone }: { runs: Map<string, Run>; loaded: bool
                 </div>
                 {zones.map(a => {
                   const n = a.seats.filter(s => runs.get(s[0])?.len).length
+                  const fav = a.seats.filter(s => favs.has(s[0])), favFree = fav.some(s => runs.get(s[0])?.len)
                   const cx = a.poly.reduce((s, p) => s + p[0], 0) / 4, cy = a.poly.reduce((s, p) => s + p[1], 0) / 4
                   return (
                     <Tooltip key={a.id}>
                       <TooltipTrigger asChild>
-                        <button onClick={() => onZone(a.id)} aria-label={`${a.name}, ${n} seats free`}
+                        <button onClick={() => onZone(a.id)} aria-label={`${a.name}, ${n} seats free${fav.length ? favFree ? ', a favorite is free' : ', favorites booked' : ''}`}
                           className="absolute -translate-1/2 whitespace-nowrap rounded-full border bg-background px-1.5 text-[10px] font-semibold leading-4 shadow-sm hover:bg-foreground hover:text-background"
                           style={{ left: cx * 100 + '%', top: cy * 100 + '%' }}>
                           {zone(a).replace(/^Zone /, '').replace('Discussion Room', 'Room')} {loaded ? n : '…'}
+                          {fav.length > 0 && <Star className={cn('-mt-0.5 ml-0.5 inline size-2.5 text-amber-500', loaded && favFree && 'fill-current')} />}
                         </button>
                       </TooltipTrigger>
                       <TooltipContent>{zone(a)} · {loaded ? `${n} seats free` : 'scanning'}</TooltipContent>
@@ -611,6 +643,13 @@ function SettingsPage({ s, onChange, profiles, current, onRemove, onDone }: {
         {row('Navigation bar', s.nav, v => onChange({ ...s, nav: v as Settings['nav'] }), [['auto', 'Auto (bottom on phones)'], ['top', 'Top'], ['bottom', 'Bottom']])}
         {row('Start in', s.view, v => onChange({ ...s, view: v as Settings['view'] }), [['map', 'Map view'], ['list', 'List view']])}
         {row('Usual group size', String(s.people), v => onChange({ ...s, people: +v }), PEOPLE.map(n => [String(n), n === 1 ? 'Just me' : `${n} together`]))}
+        <label className="block py-2">
+          <span className="flex items-center justify-between text-sm">Favorite seats<span className="text-xs text-muted-foreground">{parseSeats(s.favs).size ? `${[...parseSeats(s.favs)].filter(n => AREA_OF.has(n)).length} seats` : ''}</span></span>
+          {/* text-base: 16px stops iOS zooming in on focus */}
+          <input value={s.favs} onChange={e => onChange({ ...s, favs: e.target.value })} placeholder="e.g. S1-S12, S20" autoCapitalize="characters" autoCorrect="off" spellCheck={false}
+            className="mt-1.5 h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 sm:text-sm dark:bg-input/30" />
+          <span className="mt-1 block text-xs text-muted-foreground">Seat numbers or ranges, separated by commas. Seat numbers are on each zone's map.</span>
+        </label>
         {canSwitch && (
           <div className="py-2">
             <div className="mb-1 text-sm">Saved profiles</div>

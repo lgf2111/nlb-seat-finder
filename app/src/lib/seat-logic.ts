@@ -40,3 +40,17 @@ export function groups(seats: { key: string; x: number; y: number }[], avail: Re
   seats.forEach((_, i) => grow([i]))
   return out.sort((p, q) => q.run.len - p.run.len)
 }
+
+// "S1-S12, s20, R3" (or "S1-12") -> seat names. Unknown names are kept; callers filter to real seats.
+export function parseSeats(text: string): Set<string> {
+  const out = new Set<string>()
+  for (const part of text.toUpperCase().split(/[\s,]+/).filter(Boolean)) {
+    const m = part.match(/^([A-Z]+)(\d+)(?:[-–]([A-Z]*)(\d+))?$/)
+    if (!m) continue
+    const [, p, a, p2, b] = m
+    if (p2 && p2 !== p) continue
+    const lo = Math.min(+a, +(b ?? a)), hi = Math.max(+a, +(b ?? a))
+    if (hi - lo < 500) for (let i = lo; i <= hi; i++) out.add(p + i) // ignore absurd ranges
+  }
+  return out
+}
