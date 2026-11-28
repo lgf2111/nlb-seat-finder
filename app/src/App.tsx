@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { CalendarDays, List, LogIn, LogOut, Map as MapIcon, RefreshCw, Settings as Gear, UserPlus, UserRound, Users, X } from 'lucide-react'
+import { CalendarDays, ChevronDown, List, LogIn, LogOut, Map as MapIcon, RefreshCw, Settings as Gear, UserPlus, UserRound, Users, X } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -10,12 +10,14 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { LEVEL_PLANS, WRL_AREAS, type Area } from '@/data/wrl'
 import { SHAPES } from '@/data/wrl-shapes'
 import { HOURS, IMG, MAX_HOURS, addAccount, book, canSwitch, getAccount, hh, listProfiles, login, logout, removeProfile, resumeSwitch, saveProfile, scan, switchTo, type Account, type Avail } from '@/lib/nlb'
-import { groups, longestRun, runFrom, type Run } from '@/lib/seat-logic'
+import { groups, longestRun, runFrom, type Group, type Run } from '@/lib/seat-logic'
 import { cn } from '@/lib/utils'
 
 const LEVELS = [...new Set(WRL_AREAS.map(a => a.level))].sort((a, b) => b - a) // highest on top, Level 1 at the bottom
 const AREA_OF = new Map(WRL_AREAS.flatMap(a => a.seats.map(s => [s[0], a] as const)))
 const zone = (a: Area) => a.name.replace(/^Level \d+ /, '')
+// List view order: top floor first, then zones from last letter to first (Zone P ... Zone A).
+const ZONES_DESC = [...WRL_AREAS].sort((a, b) => b.level - a.level || zone(b).localeCompare(zone(a)))
 const span = (r: Run) => `${hh(HOURS[r.start])}–${hh(HOURS[r.start] + r.len)}`
 // red (1h) to green (all day); grey when fully booked
 const color = (len: number, alpha = 1) => len ? `oklch(0.72 0.16 ${25 + 120 * len / HOURS.length} / ${alpha})` : `oklch(0.75 0 0 / ${alpha})`
@@ -114,8 +116,8 @@ export default function App() {
 
   const avail = data?.avail ?? {}
   const runs = useMemo(() => new Map(WRL_AREAS.flatMap(a => a.seats.map(s => [s[0], longestRun(avail[s[0]] ?? [])] as const))), [data])
-  const top = useMemo(() => WRL_AREAS.flatMap(a => groups(a.seats.map(([key, x, y]) => ({ key, x: x * a.w, y: y * a.h })), avail, people))
-    .sort((p, q) => q.run.len - p.run.len).slice(0, 30), [data, people])
+  const byZone = useMemo(() => new Map(WRL_AREAS.map(a => [a.id, groups(a.seats.map(([key, x, y]) => ({ key, x: x * a.w, y: y * a.h })), avail, people)])), [data, people])
+  const top = useMemo(() => [...byZone.values()].flat().sort((p, q) => q.run.len - p.run.len).slice(0, 30), [byZone])
   const noneFree = !!data && ![...runs.values()].some(r => r.len)
   const area = WRL_AREAS.find(a => a.id === areaId)
 
@@ -129,21 +131,58 @@ export default function App() {
     if (b.isPartner && pending) { const p = { ...pending, seats: pending.seats.slice(1) }; savePending(p); setPending(p.seats.length ? p : null) }
   }
 
-  // Map view: a sidebar on the right. List view: the whole page, in columns.
+  const groupRow = (g: Group) => (
+    <Row key={g.seats.join()} title={g.seats.join(' + ')} sub={zone(AREA_OF.get(g.seats[0])!) + (people > 1 ? ' · book together' : '')} run={g.run}
+      onClick={() => openSeat({ seat: g.seats[0], start: g.run.start, hours: Math.min(g.run.len, MAX_HOURS), rest: g.seats.slice(1) })} />
+  )
+
+  // List view: one collapsed section per zone, Zone P down to Zone A.
+  const zoneList = (
+    <div className="space-y-2">
+      {ZONES_DESC.map(a => {
+        const g = byZone.get(a.id)!
+        const n = a.seats.filter(s => runs.get(s[0])?.len).length
+        return (
+          <details key={a.id} className="group rounded-xl border bg-card">
+            <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
+              <span className="size-2.5 shrink-0 rounded-full" style={{ background: color(g[0]?.run.len ?? 0) }} />
+              <span className="flex-1 font-medium">{zone(a)} <span className="text-xs font-normal text-muted-foreground">L{a.level}</span></span>
+              <Badge variant="secondary">{data ? `${n}/${a.seats.length} free` : '…'}</Badge>
+              <ChevronDown className="size-4 text-muted-foreground transition group-open:rotate-180" />
+            </summary>
+            <div className="grid gap-x-8 px-4 pb-2 sm:grid-cols-2">
+              {g.map(groupRow)}
+              {!g.length && <Empty loaded={!!data} />}
+            </div>
+          </details>
+        )
+      })}
+    </div>
+  )
+
+  // Map view: a sidebar on the right.
   const best = (
-    <Card className={cn(view === 'map' && 'h-fit lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-auto')}>
+    <Card className="h-fit lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-auto">
       <CardHeader>
         <CardTitle>{people === 1 ? 'Best seats' : `Best seats for ${people} together`}</CardTitle>
         <CardDescription>Longest free stretch on {date}{people > 1 ? ', seats next to each other' : ''}</CardDescription>
       </CardHeader>
-      <CardContent className={cn('grid gap-x-8', view === 'list' && 'sm:grid-cols-2 lg:grid-cols-3')}>
-        {top.map(g => (
-          <Row key={g.seats.join()} title={g.seats.join(' + ')} sub={zone(AREA_OF.get(g.seats[0])!) + (people > 1 ? ' · book together' : '')} run={g.run}
-            onClick={() => openSeat({ seat: g.seats[0], start: g.run.start, hours: Math.min(g.run.len, MAX_HOURS), rest: g.seats.slice(1) })} />
-        ))}
+      <CardContent className="grid">
+        {top.map(groupRow)}
         {!top.length && <Empty loaded={!!data} />}
       </CardContent>
     </Card>
+  )
+
+  // Booking form: inside the zone popup when one is open, else its own dialog.
+  const bookUi = booking && (
+    <BookDialog key={booking.seat + booking.start} inline={!!area} b={booking} area={AREA_OF.get(booking.seat)!} date={date} avail={avail[booking.seat] ?? []}
+      code={data?.codes[booking.seat]} account={account} rest={booking.rest}
+      onClose={() => setBooking(null)}
+      onBooked={(start, hours) => {
+        onBooked(booking, start, hours)
+        if (booking.rest?.length) { const p = { seats: booking.rest, start, hours, date }; savePending(p); setPending(p) }
+      }} />
   )
 
   return (
@@ -203,24 +242,25 @@ export default function App() {
             {error && <Alert variant="destructive"><AlertTitle>Could not load seats</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
             {noneFree && <Alert><AlertTitle>No free seats on {date}</AlertTitle><AlertDescription>Tomorrow's seats are released at 12:00 noon.</AlertDescription></Alert>}
 
-            {view === 'list' ? best : <Floors runs={runs} loaded={!!data} onZone={setAreaId} />}
+            {view === 'list' ? zoneList : <Floors runs={runs} loaded={!!data} onZone={setAreaId} />}
           </div>
           {view === 'map' && best}
           </>}
         </main>
 
-        {area && <ZoneView area={area} avail={avail} runs={runs} onClose={() => setAreaId(null)} onSeat={seat => setBooking({ seat })} />}
+        {/* Shared SVG filters: soft coloured glow for zones; outline + glow for seats. */}
+        <svg width="0" height="0" className="absolute" aria-hidden>
+          <filter id="sf-glow"><feGaussianBlur in="SourceGraphic" stdDeviation="4" result="b" /><feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge></filter>
+          <filter id="sf-seat">
+            <feMorphology in="SourceAlpha" operator="dilate" radius="1" result="d" />
+            <feFlood floodColor="#1e293b" floodOpacity=".7" /><feComposite in2="d" operator="in" result="line" />
+            <feGaussianBlur in="SourceGraphic" stdDeviation="2.5" result="b" />
+            <feMerge><feMergeNode in="b" /><feMergeNode in="line" /><feMergeNode in="SourceGraphic" /></feMerge>
+          </filter>
+        </svg>
+        {area && <ZoneView area={area} avail={avail} runs={runs} selected={booking?.seat} onClose={() => { setAreaId(null); setBooking(null) }} onSeat={seat => setBooking({ seat })}>{bookUi}</ZoneView>}
+        {!area && bookUi}
         {notice && <Toast text={notice} onClose={() => setNotice('')} />}
-
-        {booking && (
-          <BookDialog key={booking.seat + booking.start} b={booking} area={AREA_OF.get(booking.seat)!} date={date} avail={avail[booking.seat] ?? []}
-            code={data?.codes[booking.seat]} account={account} rest={booking.rest}
-            onClose={() => setBooking(null)}
-            onBooked={(start, hours) => {
-              onBooked(booking, start, hours)
-              if (booking.rest?.length) { const p = { seats: booking.rest, start, hours, date }; savePending(p); setPending(p) }
-            }} />
-        )}
       </div>
     </TooltipProvider>
   )
@@ -262,14 +302,16 @@ function Floors({ runs, loaded, onZone }: { runs: Map<string, Run>; loaded: bool
               <div className="relative">
                 <img src={IMG + LEVEL_PLANS[lv]} alt={`Level ${lv} floor plan`} className="block w-full select-none rounded-lg" draggable={false} />
                 {/* Zone shapes traced from the markers NLB draws on the plan, so rotated zones line up. */}
-                <svg viewBox="0 0 1 1" preserveAspectRatio="none" className="absolute inset-0 size-full" aria-hidden>
+                <div className="zone-fx absolute inset-0">
+                <svg viewBox="0 0 1 1" preserveAspectRatio="none" className="size-full" aria-hidden>
                   {zones.map(a => (
                     <polygon key={a.id} points={a.poly.join(' ')} onClick={() => onZone(a.id)}
                       fill={color(Math.max(0, ...a.seats.map(s => runs.get(s[0])?.len ?? 0)), 0.6)}
                       stroke="white" strokeWidth={2} vectorEffect="non-scaling-stroke"
-                      className="cursor-pointer transition hover:stroke-foreground" />
+                      className="zone cursor-pointer transition hover:stroke-foreground" />
                   ))}
                 </svg>
+                </div>
                 {zones.map(a => {
                   const n = a.seats.filter(s => runs.get(s[0])?.len).length
                   const cx = a.poly.reduce((s, p) => s + p[0], 0) / 4, cy = a.poly.reduce((s, p) => s + p[1], 0) / 4
@@ -295,19 +337,22 @@ function Floors({ runs, loaded, onZone }: { runs: Map<string, Run>; loaded: bool
   )
 }
 
-function ZoneView({ area, avail, runs, onClose, onSeat }: { area: Area; avail: Avail; runs: Map<string, Run>; onClose: () => void; onSeat: (seat: string) => void }) {
+function ZoneView({ area, avail, runs, selected, onClose, onSeat, children }: {
+  area: Area; avail: Avail; runs: Map<string, Run>; selected?: string; onClose: () => void; onSeat: (seat: string) => void; children?: React.ReactNode
+}) {
   const free = area.seats.filter(s => runs.get(s[0])?.len).length
   return (
     <Dialog open onOpenChange={o => !o && onClose()}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-4xl" onOpenAutoFocus={e => e.preventDefault()}>
+      <DialogContent className="flex h-[calc(100dvh-1rem)] flex-col sm:max-w-4xl" onOpenAutoFocus={e => e.preventDefault()}>
       <DialogHeader className="flex flex-row flex-wrap items-center gap-3 pr-8">
         <DialogTitle className="text-lg">{area.name}</DialogTitle>
         <Badge variant="secondary">{free}/{area.seats.length} free</Badge>
-        <DialogDescription className="text-xs"><span className="sm:hidden">Tap a seat to book</span><span className="hidden sm:inline">Hover a seat for its day, click to book</span></DialogDescription>
+        <DialogDescription className="sr-only">Seat plan. Pick a seat to see its hours and book it below.</DialogDescription>
       </DialogHeader>
-        <div className="overflow-x-auto rounded-lg border">
+        <div className="min-h-0 flex-1 overflow-auto rounded-lg border">
         <div className="relative min-w-[560px] overflow-hidden bg-white">
           <img src={IMG + area.sp} alt={`${area.name} seat plan`} className="block w-full select-none" draggable={false} />
+          <div className="seat-fx absolute inset-0">
           {area.seats.map(([name, x, y, w, h]) => {
             const r = runs.get(name)!
             return (
@@ -315,6 +360,7 @@ function ZoneView({ area, avail, runs, onClose, onSeat }: { area: Area; avail: A
                 <TooltipTrigger asChild>
                   <button onClick={() => r.len && onSeat(name)} aria-disabled={!r.len} aria-label={`${name}, ${r.len ? r.len + 'h free' : 'fully booked'}`}
                     className={cn('absolute flex items-center justify-center overflow-hidden text-[10px] font-semibold text-white transition hover:z-10 hover:scale-110',
+                      name === selected && 'z-10 scale-125 brightness-110',
                       !SHAPES[name] && '-translate-x-1/2 -translate-y-1/2 rounded-sm border border-white shadow',
                       !r.len && 'cursor-not-allowed')}
                     style={SHAPES[name]
@@ -327,7 +373,11 @@ function ZoneView({ area, avail, runs, onClose, onSeat }: { area: Area; avail: A
               </Tooltip>
             )
           })}
+          </div>
         </div>
+        </div>
+        <div className="shrink-0 border-t pt-3">
+          {children ?? <p className="py-2 text-center text-sm text-muted-foreground">Tap a seat to see its hours and book it.</p>}
         </div>
       </DialogContent>
     </Dialog>
@@ -362,8 +412,8 @@ function HourStrip({ name, a }: { name: string; a: boolean[] }) {
   )
 }
 
-function BookDialog({ b, area, date, avail, code, account, rest, onClose, onBooked }: {
-  b: Booking; area: Area; date: string; avail: boolean[]; code?: string; account: Account; rest?: string[]
+function BookDialog({ b, area, date, avail, code, account, rest, inline, onClose, onBooked }: {
+  b: Booking; area: Area; date: string; avail: boolean[]; code?: string; account: Account; rest?: string[]; inline?: boolean
   onClose: () => void; onBooked: (start: number, hours: number) => void
 }) {
   const starts = HOURS.map((_, i) => i).filter(i => avail[i])
@@ -385,13 +435,9 @@ function BookDialog({ b, area, date, avail, code, account, rest, onClose, onBook
     else onBooked(s, h)
   }
 
-  return (
-    <Dialog open onOpenChange={o => !o && onClose()}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Book {b.seat}{rest?.length ? ` (then ${rest.join(', ')} for the others)` : ''}</DialogTitle>
-          <DialogDescription>{area.name} · {date}</DialogDescription>
-        </DialogHeader>
+  const title = `Book ${b.seat}${rest?.length ? ` (then ${rest.join(', ')} for the others)` : ''}`
+  const body = (
+      <>
         <HourStrip name={b.seat} a={avail} />
         {starts.length ? (
           <div className="grid grid-cols-2 gap-3">
@@ -414,12 +460,32 @@ function BookDialog({ b, area, date, avail, code, account, rest, onClose, onBook
         {s != null && h > 0 && <p className="text-sm">{hh(HOURS[s])} – {hh(HOURS[s] + h)}{rest?.length ? `. ${rest.join(', ')} ${rest.length > 1 ? 'are' : 'is'} saved to book next, each on that person's account.` : ''}</p>}
         {account?.quota === 0 && <p className="text-sm text-destructive">This account has used today's 4 hours.</p>}
         {err && <p className="text-sm text-destructive">Failed: {err}</p>}
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose}>Cancel</Button>
-          {account
-            ? <Button onClick={submit} disabled={busy || !h || !code}>{busy ? 'Booking…' : 'Book'}</Button>
-            : <Button onClick={login}><LogIn />Log in to book</Button>}
-        </DialogFooter>
+      </>
+  )
+  const actions = (
+    <>
+      <Button variant="outline" onClick={onClose}>{inline ? 'Close' : 'Cancel'}</Button>
+      {account
+        ? <Button onClick={submit} disabled={busy || !h || !code}>{busy ? 'Booking…' : 'Book'}</Button>
+        : <Button onClick={login}><LogIn />Log in to book</Button>}
+    </>
+  )
+  if (inline) return (
+    <div className="space-y-3">
+      <div className="text-sm font-semibold">{title}</div>
+      {body}
+      <div className="flex justify-end gap-2">{actions}</div>
+    </div>
+  )
+  return (
+    <Dialog open onOpenChange={o => !o && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>{area.name} · {date}</DialogDescription>
+        </DialogHeader>
+        {body}
+        <DialogFooter>{actions}</DialogFooter>
       </DialogContent>
     </Dialog>
   )

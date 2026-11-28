@@ -138,4 +138,14 @@ body > #app-root, body > ui-alert { display: none !important; }
 /* Tilted floor stack on the home page; the hovered floor rises above its neighbours. */
 .floor { transform: perspective(2000px) rotateX(40deg) rotateZ(-7deg) scale(.9); transition: transform .35s ease; }
 .floor-row:hover { z-index: 20 !important; }
+/* Plates bob gently out of step; zones pulse; seats get an outline and glow (filters live in App). */
+@keyframes sf-float { 50% { translate: 0 -8px; } }
+@keyframes sf-pulse { 50% { opacity: .7; } }
+.floor { animation: sf-float 6s ease-in-out infinite; }
+.floor-row:nth-child(2) .floor { animation-delay: -2s; }
+.floor-row:nth-child(3) .floor { animation-delay: -4s; }
+.zone { animation: sf-pulse 3s ease-in-out infinite; }
+.zone-fx { filter: url(#sf-glow); }
+.seat-fx { filter: url(#sf-seat); }
+@media (prefers-reduced-motion: reduce) { .floor, .zone { animation: none; } }
 .floor-row:hover .floor { transform: perspective(2000px) rotateX(40deg) rotateZ(-7deg) scale(.9) translateZ(30px); }
