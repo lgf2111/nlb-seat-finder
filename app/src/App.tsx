@@ -20,7 +20,8 @@ const zone = (a: Area) => a.name.replace(/^Level \d+ /, '')
 const ZONES_DESC = [...WRL_AREAS].sort((a, b) => b.level - a.level || zone(b).localeCompare(zone(a)))
 const span = (r: Run) => `${hh(HOURS[r.start])}–${hh(HOURS[r.start] + r.len)}`
 // red (1h) to green (all day); grey when fully booked
-const color = (len: number, alpha = 1) => len ? `oklch(0.72 0.16 ${25 + 120 * len / HOURS.length} / ${alpha})` : `oklch(0.75 0 0 / ${alpha})`
+// One emerald hue: pale for an hour or two, deep for free all day; light grey when fully booked.
+const color = (len: number, alpha = 1) => len ? `oklch(${0.86 - 0.24 * len / HOURS.length} ${0.08 + 0.06 * len / HOURS.length} 162 / ${alpha})` : `oklch(0.84 0.01 250 / ${alpha})`
 const ymd = (d: Date) => [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-')
 const dateFor = (day: string) => { const d = new Date(); if (day === 'tomorrow') d.setDate(d.getDate() + 1); return ymd(d) }
 
@@ -263,11 +264,11 @@ export default function App() {
 
         {/* Shared SVG filters: soft coloured glow for zones; outline + glow for seats. */}
         <svg width="0" height="0" className="absolute" aria-hidden>
-          <filter id="sf-glow"><feGaussianBlur in="SourceGraphic" stdDeviation="4" result="b"><animate attributeName="stdDeviation" values="2;7;2" dur="3s" repeatCount="indefinite" /></feGaussianBlur><feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge></filter>
+          <filter id="sf-glow"><feGaussianBlur in="SourceGraphic" stdDeviation="4" result="b"><animate attributeName="stdDeviation" values="1.5;3;1.5" dur="3s" repeatCount="indefinite" /></feGaussianBlur><feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge></filter>
           <filter id="sf-seat">
             <feMorphology in="SourceAlpha" operator="dilate" radius="1" result="d" />
             <feFlood floodColor="#1e293b" floodOpacity=".7" /><feComposite in2="d" operator="in" result="line" />
-            <feGaussianBlur in="SourceGraphic" stdDeviation="2.5" result="b"><animate attributeName="stdDeviation" values="1;4;1" dur="3s" repeatCount="indefinite" /></feGaussianBlur>
+            <feDropShadow in="line" dx="0" dy="1" stdDeviation="1" floodOpacity=".25" result="b" />
             <feMerge><feMergeNode in="b" /><feMergeNode in="line" /><feMergeNode in="SourceGraphic" /></feMerge>
           </filter>
         </svg>
@@ -363,7 +364,7 @@ function ZoneView({ area, avail, runs, selected, onClose, onSeat, children }: {
         <DialogDescription className="sr-only">Seat plan. Pick a seat to see its hours and book it below.</DialogDescription>
       </DialogHeader>
         <div className="min-h-0 flex-1 overflow-auto rounded-lg border">
-        <div className="relative min-w-[560px] overflow-hidden bg-white">
+        <div className="relative overflow-hidden bg-white">
           <img src={IMG + area.sp} alt={`${area.name} seat plan`} className="block w-full select-none" draggable={false} />
           <div className="seat-fx absolute inset-0">
           {area.seats.map(([name, x, y, w, h]) => {
@@ -372,8 +373,8 @@ function ZoneView({ area, avail, runs, selected, onClose, onSeat, children }: {
               <Tooltip key={name}>
                 <TooltipTrigger asChild>
                   <button onClick={() => r.len && onSeat(name)} aria-disabled={!r.len} aria-label={`${name}, ${r.len ? r.len + 'h free' : 'fully booked'}`}
-                    className={cn('absolute flex items-center justify-center overflow-hidden text-[10px] font-semibold text-white transition hover:z-10 hover:scale-110',
-                      name === selected && 'z-10 scale-125 brightness-110',
+                    className={cn('absolute flex items-center justify-center overflow-hidden text-[10px] font-semibold text-slate-900 transition hover:brightness-110',
+                      name === selected ? 'brightness-75 saturate-150' : r.len && 'seat-free',
                       !SHAPES[name] && '-translate-x-1/2 -translate-y-1/2 rounded-sm border border-white shadow',
                       !r.len && 'cursor-not-allowed')}
                     style={SHAPES[name]

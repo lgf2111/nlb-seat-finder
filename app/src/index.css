@@ -149,7 +149,10 @@ body > #app-root, body > ui-alert { display: none !important; }
 .floor-row:nth-child(3) .floor { animation-delay: .3s, 3.4s; }
 .sf-fade { animation: sf-fade .8s ease-out both; }
 .zone { animation: sf-pulse 3s ease-in-out infinite; }
+/* Free seats gently brighten and dim so they read as tappable; booked seats stay still. */
+@keyframes sf-breathe { 50% { filter: brightness(1.12); } }
+.seat-free { animation: sf-breathe 2.5s ease-in-out infinite; }
 .zone-fx { filter: url(#sf-glow); }
 .seat-fx { filter: url(#sf-seat); }
-@media (prefers-reduced-motion: reduce) { .floor, .zone, .sf-fade { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .floor, .zone, .sf-fade, .seat-free { animation: none; } }
 .floor-row:hover .floor { transform: perspective(2000px) rotateX(40deg) rotateZ(-7deg) scale(.9) translateZ(30px); }
