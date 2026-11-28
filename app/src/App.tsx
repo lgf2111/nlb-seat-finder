@@ -158,11 +158,16 @@ export default function App() {
 
   // List view: a section per level (L3 down to L1), each with collapsed zones; each zone toggles its own list/map.
   const [zoneMaps, setZoneMaps] = useState<Set<number>>(new Set())
+  const allMaps = zoneMaps.size === WRL_AREAS.length
   const setZoneMap = (id: number, on: boolean) => setZoneMaps(m => { const n = new Set(m); if (on) n.add(id); else n.delete(id); return n })
   const zoneList = (
     <div className="space-y-6">
       {/* Level order, remembered: highest first (default) or lowest first; zones within a level follow. */}
-      <div className="-mb-4 flex justify-end">
+      <div className="-mb-4 flex justify-end gap-2">
+        {/* Switch every zone at once; each zone's own toggle still works after. */}
+        <Button variant="outline" size="sm" onClick={() => setZoneMaps(allMaps ? new Set() : new Set(WRL_AREAS.map(a => a.id)))}>
+          {allMaps ? <List /> : <MapIcon />}{allMaps ? 'All lists' : 'All maps'}
+        </Button>
         <Button variant="outline" size="sm" onClick={() => setSettings({ ...settings, lowFirst: !settings.lowFirst })}
           aria-label={`Showing ${settings.lowFirst ? 'lowest' : 'highest'} level first. Reverse order`}>
           <ArrowUpDown />{settings.lowFirst ? 'Level 1 → 3' : 'Level 3 → 1'}
