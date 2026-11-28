@@ -53,6 +53,7 @@ export const canSwitch = typeof chrome !== 'undefined' && !!chrome.runtime?.send
 const bg = (type: string, msg = {}): Promise<any> => canSwitch ? chrome.runtime.sendMessage({ type, ...msg }) : Promise.resolve(type === 'list' ? [] : false)
 export const listProfiles = (): Promise<string[]> => bg('list')
 export const saveProfile = (name: string) => bg('save', { name })
+export const removeProfile = (name: string) => bg('remove', { name })
 
 // Set before a reload; '1' = start sign-in for a new account, a name = we just loaded that profile.
 const SWITCH = 'sfSwitch'

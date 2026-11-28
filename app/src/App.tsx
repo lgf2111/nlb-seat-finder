@@ -1,16 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, CalendarDays, List, LogIn, LogOut, Map as MapIcon, RefreshCw, UserPlus, UserRound, Users } from 'lucide-react'
+import { ArrowLeft, CalendarDays, List, LogIn, LogOut, Map as MapIcon, RefreshCw, Settings as Gear, UserPlus, UserRound, Users, X } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { LEVEL_PLANS, WRL_AREAS, type Area } from '@/data/wrl'
 import { SHAPES } from '@/data/wrl-shapes'
-import { HOURS, IMG, MAX_HOURS, addAccount, book, canSwitch, getAccount, hh, listProfiles, login, logout, resumeSwitch, saveProfile, scan, switchTo, type Account, type Avail } from '@/lib/nlb'
+import { HOURS, IMG, MAX_HOURS, addAccount, book, canSwitch, getAccount, hh, listProfiles, login, logout, removeProfile, resumeSwitch, saveProfile, scan, switchTo, type Account, type Avail } from '@/lib/nlb'
 import { groups, longestRun, runFrom, type Run } from '@/lib/seat-logic'
 import { cn } from '@/lib/utils'
 
@@ -45,6 +44,17 @@ const SCAN = 'sfScan:', TTL = 10 * 60e3
 const loadScan = (date: string): Scan | null => {
   try { const d = JSON.parse(localStorage.getItem(SCAN + date) || 'null'); return d && Date.now() - d.at < TTL ? d : null } catch { return null }
 }
+// User settings. nav 'auto' = bottom bar on phones (thumb reach), top bar from sm up.
+type Settings = { nav: 'auto' | 'top' | 'bottom'; view: 'map' | 'list'; people: number }
+const SETTINGS = 'sfSettings', DEFAULTS: Settings = { nav: 'auto', view: 'map', people: 1 }
+const loadSettings = (): Settings => { try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(SETTINGS) || '{}') } } catch { return DEFAULTS } }
+const saveSettings = (s: Settings) => { try { localStorage.setItem(SETTINGS, JSON.stringify(s)) } catch { /* storage blocked */ } }
+const NAV = {
+  top: { bar: 'sticky top-0 border-b', main: '' },
+  bottom: { bar: 'fixed inset-x-0 bottom-0 border-t', main: 'pb-32 sm:pb-24' },
+  auto: { bar: 'max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:border-t sm:sticky sm:top-0 sm:border-b', main: 'max-sm:pb-32' },
+}
+
 const saveScan = (d: Scan) => { try { localStorage.setItem(SCAN + d.date, JSON.stringify(d)) } catch { /* storage blocked: no cache */ } }
 
 export default function App() {
@@ -60,8 +70,11 @@ export default function App() {
   const [booking, setBooking] = useState<Booking | null>(null)
   const [pending, setPending] = useState(loadPending)
   const [notice, setNotice] = useState('')
-  const [view, setView] = useState('map')
-  const [people, setPeople] = useState(1)
+  const [settings, setSettingsState] = useState(loadSettings)
+  const setSettings = (s: Settings) => { saveSettings(s); setSettingsState(s) }
+  const [showSettings, setShowSettings] = useState(false)
+  const [view, setView] = useState(settings.view)
+  const [people, setPeople] = useState(settings.people)
   const [profiles, setProfiles] = useState<string[]>([])
 
   // Scan every opening hour for the chosen day; a newer scan makes older results stale.
@@ -135,16 +148,16 @@ export default function App() {
 
   return (
     <TooltipProvider delayDuration={100}>
-      <div className="min-h-screen bg-muted/40 font-sans text-foreground antialiased">
-        <header className="sticky top-0 z-30 border-b bg-background/85 backdrop-blur">
+      <div className="min-h-screen overflow-x-clip bg-muted/40 font-sans text-foreground antialiased">
+        <header className={cn(NAV[settings.nav].bar, 'z-30 bg-background/85 backdrop-blur')}>
           <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-2 px-3 py-2 sm:gap-3 sm:px-4 sm:py-3">
-            <button className="mr-auto text-left" onClick={() => setAreaId(null)}>
+            <button className="mr-auto text-left" onClick={() => { setAreaId(null); setShowSettings(false) }}>
               <div className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Seat Finder</div>
               <div className="text-base font-semibold leading-tight sm:text-lg">Woodlands Library</div>
             </button>
             {/* What to show: day, group size, view. */}
             <div className="order-last flex w-full items-center gap-2 sm:order-none sm:w-auto sm:gap-3">
-            <Button variant="outline" size="sm" className="w-28" onClick={() => setDay(d => d === 'today' ? 'tomorrow' : 'today')}
+            <Button variant="outline" size="sm" className="sm:w-28" onClick={() => setDay(d => d === 'today' ? 'tomorrow' : 'today')}
               aria-label={`Showing ${day}, ${date}. Switch day`} title={date}>
               <CalendarDays />{day === 'today' ? 'Today' : 'Tomorrow'}
             </Button>
@@ -152,10 +165,13 @@ export default function App() {
               <SelectTrigger size="sm" aria-label="People booking together"><Users /><SelectValue /></SelectTrigger>
               <SelectContent>{PEOPLE.map(n => <SelectItem key={n} value={String(n)}>{n === 1 ? 'Just me' : `${n} together`}</SelectItem>)}</SelectContent>
             </Select>
-            <ToggleGroup type="single" variant="outline" size="sm" value={view} onValueChange={v => v && setView(v)}>
-              <ToggleGroupItem value="map" aria-label="Map view"><MapIcon /></ToggleGroupItem>
-              <ToggleGroupItem value="list" aria-label="List view"><List /></ToggleGroupItem>
-            </ToggleGroup>
+            <Button variant="outline" size="sm" onClick={() => setView(v => v === 'map' ? 'list' : 'map')}
+              aria-label={`Showing ${view}. Switch to ${view === 'map' ? 'list' : 'map'}`} title={view === 'map' ? 'List view' : 'Map view'}>
+              {view === 'map' ? <List /> : <MapIcon />}<span className="hidden sm:inline">{view === 'map' ? 'List' : 'Map'}</span>
+            </Button>
+            <Button variant={showSettings ? 'secondary' : 'ghost'} size="icon-sm" className="ml-auto sm:ml-0" onClick={() => setShowSettings(s => !s)} aria-label="Settings" aria-pressed={showSettings}>
+              <Gear />
+            </Button>
             </div>
             <div className="mx-1 hidden h-6 w-px bg-border sm:block" />
             {/* Data freshness, then who is signed in. */}
@@ -164,16 +180,13 @@ export default function App() {
               <RefreshCw className={cn(progress != null && 'animate-spin')} />
               <span className={cn(progress == null && 'hidden sm:inline')}>{progress != null ? `${progress + 1}/${HOURS.length}` : data ? new Date(data.at).toTimeString().slice(0, 5) : ''}</span>
             </Button>
-            {account
-              ? <ProfileMenu current={account.name} quota={account.quota} profiles={profiles} />
-              : <>
-                {profiles.length > 0 && <ProfileMenu profiles={profiles} />}
-                <Button size="sm" onClick={login}><LogIn />Log in</Button>
-              </>}
+            <ProfileMenu current={account?.name} quota={account?.quota} profiles={profiles} />
           </div>
         </header>
 
-        <main className={cn('mx-auto grid max-w-7xl gap-4 px-3 py-4 sm:gap-6 sm:px-4 sm:py-6', view === 'map' && 'lg:grid-cols-[1fr_340px]')}>
+        <main className={cn('mx-auto grid max-w-7xl gap-4 px-3 py-4 sm:gap-6 sm:px-4 sm:py-6', NAV[settings.nav].main, view === 'map' && !showSettings && 'lg:grid-cols-[1fr_340px]')}>
+          {showSettings ? <SettingsPage s={settings} onChange={setSettings} profiles={profiles} current={account?.name}
+            onRemove={async n => { await removeProfile(n); setProfiles(await listProfiles()) }} onDone={() => setShowSettings(false)} /> : <>
           <div className="min-w-0 space-y-4">
             {pending && (
               <Alert>
@@ -196,6 +209,7 @@ export default function App() {
               : <Floors runs={runs} loaded={!!data} onZone={setAreaId} />}
           </div>
           {view === 'map' && best}
+          </>}
         </main>
 
         {booking && (
@@ -401,23 +415,63 @@ function BookDialog({ b, area, date, avail, code, account, rest, onClose, onBook
   )
 }
 
-// Saved accounts: picking one swaps to its saved session and reloads; "Add account" signs in a new one.
+// Saved accounts: picking one swaps to its saved session and reloads; "+" signs in (a new account, if one is signed in).
 function ProfileMenu({ current, quota, profiles }: { current?: string; quota?: number | null; profiles: string[] }) {
   const names = current && !profiles.includes(current) ? [current, ...profiles] : profiles
-  const pick = (v: string) => v === current || (v === '+' ? addAccount(current) : v === '-' ? logout(current) : switchTo(current, v))
+  const pick = (v: string) => v === current || (v === '+' ? (current ? addAccount(current) : login()) : v === '-' ? logout(current) : switchTo(current, v))
   return (
     <Select value={current ?? ''} onValueChange={pick}>
       <SelectTrigger size="sm" aria-label="Switch profile" className="max-w-40 sm:max-w-none"><UserRound />
-        <SelectValue placeholder="Profiles">
+        <SelectValue placeholder={names.length ? 'Profiles' : 'Log in'}>
           {current}{quota != null && <span className="hidden text-muted-foreground sm:inline">· {quota / 60}h left</span>}
         </SelectValue>
       </SelectTrigger>
       <SelectContent position="popper" align="end">
         {names.map(n => <SelectItem key={n} value={n}>{n}</SelectItem>)}
-        <SelectSeparator />
-        {canSwitch && <SelectItem value="+"><UserPlus />Add account</SelectItem>}
+        {names.length > 0 && <SelectSeparator />}
+        {current ? canSwitch && <SelectItem value="+"><UserPlus />Add account</SelectItem> : <SelectItem value="+"><LogIn />Log in</SelectItem>}
         {current && <SelectItem value="-"><LogOut />Log out</SelectItem>}
       </SelectContent>
     </Select>
+  )
+}
+
+function SettingsPage({ s, onChange, profiles, current, onRemove, onDone }: {
+  s: Settings; onChange: (s: Settings) => void; profiles: string[]; current?: string; onRemove: (name: string) => void; onDone: () => void
+}) {
+  const row = (label: string, value: string, set: (v: string) => void, opts: [string, string][]) => (
+    <div className="flex items-center justify-between gap-4 py-2">
+      <span className="text-sm">{label}</span>
+      <Select value={value} onValueChange={set}>
+        <SelectTrigger size="sm" aria-label={label}><SelectValue /></SelectTrigger>
+        <SelectContent>{opts.map(([v, l]) => <SelectItem key={v} value={v}>{l}</SelectItem>)}</SelectContent>
+      </Select>
+    </div>
+  )
+  return (
+    <Card className="mx-auto w-full max-w-lg">
+      <CardHeader>
+        <CardTitle>Settings</CardTitle>
+        <CardDescription>Saved on this device.</CardDescription>
+      </CardHeader>
+      <CardContent className="divide-y">
+        {row('Navigation bar', s.nav, v => onChange({ ...s, nav: v as Settings['nav'] }), [['auto', 'Auto (bottom on phones)'], ['top', 'Top'], ['bottom', 'Bottom']])}
+        {row('Start in', s.view, v => onChange({ ...s, view: v as Settings['view'] }), [['map', 'Map view'], ['list', 'List view']])}
+        {row('Usual group size', String(s.people), v => onChange({ ...s, people: +v }), PEOPLE.map(n => [String(n), n === 1 ? 'Just me' : `${n} together`]))}
+        {canSwitch && (
+          <div className="py-2">
+            <div className="mb-1 text-sm">Saved profiles</div>
+            {profiles.map(n => (
+              <div key={n} className="flex items-center justify-between py-1 text-sm text-muted-foreground">
+                {n}{n === current && ' (signed in)'}
+                {n !== current && <Button variant="ghost" size="icon-xs" aria-label={`Forget ${n}`} onClick={() => onRemove(n)}><X /></Button>}
+              </div>
+            ))}
+            {!profiles.length && <div className="text-sm text-muted-foreground">None yet. Sign in from the profile menu.</div>}
+          </div>
+        )}
+        <div className="flex justify-end pt-4"><Button size="sm" onClick={onDone}>Done</Button></div>
+      </CardContent>
+    </Card>
   )
 }
