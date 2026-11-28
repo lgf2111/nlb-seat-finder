@@ -199,11 +199,11 @@ export default function App() {
   // Several seats go out as one message, one link per line.
   const share = async (p: Pending, seats: string[]) => {
     const when = `${span({ start: p.start, len: p.hours })} on ${p.date}`, tip = settings.shareTip ? `\n\n${seats.length > 1 ? 'The links need' : 'The link needs'} NLB Seat Finder. Install it from ${SITE} first, or ${seats.length > 1 ? 'they open' : 'it opens'} NLB's normal page.` : ''
-    const one = seats.length === 1, url = one ? shareLink(p, seats[0]) : undefined
-    const text = (one ? `Book ${seats[0]}, ${when}` : `Book one seat each, ${when}:\n` + seats.map(seat => `${seat}: ${shareLink(p, seat)}`).join('\n')) + tip
-    if (navigator.share) return navigator.share({ text, url }).catch(() => {})
-    const copy = url ?? text
-    await navigator.clipboard.writeText(copy).then(() => setNotice(`Link${one ? '' : 's'} for ${seats.join(', ')} copied.`), () => setNotice(copy))
+    // Link inside the text, not as share()'s url: apps like WhatsApp and Copy keep only the url and drop the text (and the tip).
+    const one = seats.length === 1
+    const text = (one ? `Book ${seats[0]}, ${when}:\n${shareLink(p, seats[0])}` : `Book one seat each, ${when}:\n` + seats.map(seat => `${seat}: ${shareLink(p, seat)}`).join('\n')) + tip
+    if (navigator.share) return navigator.share({ text }).catch(() => {})
+    await navigator.clipboard.writeText(text).then(() => setNotice(`Link${one ? '' : 's'} for ${seats.join(', ')} copied.`), () => setNotice(text))
   }
 
   const onBooked = (b: Booking, start: number, hours: number) => {
