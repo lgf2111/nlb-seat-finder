@@ -4,14 +4,18 @@ const RAW = "1:194,355 199,337 206,323 213,318 240,318 244,321 245,327 245,409 2
 
 // Per seat: its bounding box [left, top, width, height] as fractions of the image, and a CSS clip-path for the outline inside that box.
 // pts = the same outline as SVG polygon points in a 0-100 box (for the selected seat's moving border).
-export const SHAPES: Record<string, { box: [number, number, number, number]; clip: string; pts: string }> = Object.fromEntries(RAW.split(';').map(s => {
-  const [n, pts] = s.split(':')
+export type Shape = { box: [number, number, number, number]; clip: string; pts: string }
+export function shape(pts: string): Shape {
   const p = pts.split(' ').map(q => q.split(',').map(Number))
   const xs = p.map(q => q[0]), ys = p.map(q => q[1])
   const l = Math.min(...xs), t = Math.min(...ys), w = Math.max(...xs) - l, h = Math.max(...ys) - t
-  // Pulled in by GAP thousandths per side so the plan's dark outline shows between neighbouring seats.
-  const GAP = 4, sx = 1 - 2 * GAP / w, sy = 1 - 2 * GAP / h
+  // Pulled in by GAP thousandths per side so the plan's dark outline shows between neighbouring seats (less on tiny seats).
+  const sx = 1 - 2 * Math.min(4, w / 6) / w, sy = 1 - 2 * Math.min(4, h / 6) / h
   const rel = p.map(([x, y]) => [(50 + ((x - l) / w * 100 - 50) * sx).toFixed(1), (50 + ((y - t) / h * 100 - 50) * sy).toFixed(1)])
   const clip = `polygon(${rel.map(([x, y]) => `${x}% ${y}%`).join(',')})`
-  return ['S' + n, { box: [l / 1000, t / 1000, w / 1000, h / 1000], clip, pts: rel.map(q => q.join(',')).join(' ') }]
+  return { box: [l / 1000, t / 1000, w / 1000, h / 1000], clip, pts: rel.map(q => q.join(',')).join(' ') }
+}
+export const SHAPES: Record<string, Shape> = Object.fromEntries(RAW.split(';').map(s => {
+  const [n, pts] = s.split(':')
+  return ['S' + n, shape(pts)]
 }))

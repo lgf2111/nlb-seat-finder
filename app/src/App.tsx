@@ -8,28 +8,37 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
-import { LEVEL_PLANS, WRL_AREAS, type Area } from '@/data/wrl'
-import { SHAPES } from '@/data/wrl-shapes'
-import { HOURS, IMG, MAX_HOURS, addAccount, book, canCancel, cancelBooking, canSwitch, getAccount, hh, listProfiles, login, logout, removeProfile, resumeSwitch, saveProfile, scan, switchTo, type Account, type Avail, type MyBooking } from '@/lib/nlb'
+import { BRANCHES, slotsOf, type Area, type Branch } from '@/data/branches'
+import { HOURS, IMG, MAX_HOURS, SLOTS, setBranch, addAccount, book, canCancel, cancelBooking, canSwitch, getAccount, hh, listProfiles, login, logout, removeProfile, resumeSwitch, saveProfile, scan, switchTo, type Account, type Avail, type MyBooking } from '@/lib/nlb'
 import { formatSeats, groups, longestRun, parseSeats, runFrom, type Group, type Run } from '@/lib/seat-logic'
 import { cn } from '@/lib/utils'
 
-const LEVELS = [...new Set(WRL_AREAS.map(a => a.level))].sort((a, b) => b - a) // highest on top, Level 1 at the bottom
 const initials = (name: string) => name.split(/\s+/).map(w => w[0]).join('').toUpperCase()
-const AREA_OF = new Map(WRL_AREAS.flatMap(a => a.seats.map(s => [s[0], a] as const)))
-const zone = (a: Area) => a.name.replace(/^Level \d+ /, '')
-// List view order: top floor first, then zones from last letter to first (Zone P ... Zone A).
-const ZONES_DESC = [...WRL_AREAS].sort((a, b) => b.level - a.level || zone(b).localeCompare(zone(a)))
-const CLOSE = HOURS[HOURS.length - 1] + 1 // closing time: the last slot ends here
+const zone = (a: Area) => a.zone
+const LIBRARIES = [...BRANCHES].sort((p, q) => p.name.localeCompare(q.name)) // pickers: A-Z
+const lvNum = (l: string) => l === 'B1' ? -1 : +l
+const lvLabel = (l: string) => /^\d/.test(l) ? 'L' + l : l // "L3", or "B1" for a basement
+// The chosen library and what follows from it. Switching library remounts App (see Root), so these never change mid-render.
+let BR!: Branch, AREAS!: Area[], AREA_OF!: Map<string, Area>, LEVELS!: string[], ZONES_DESC!: Area[], CLOSE!: number
+function selectBranch(id: number) {
+  BR = BRANCHES.find(b => b.id === id) ?? BRANCHES.find(b => b.code === 'WRL')!
+  AREAS = BR.areas
+  setBranch(BR.id, slotsOf(BR))
+  AREA_OF = new Map(AREAS.flatMap(a => a.names.map(n => [n, a] as const)))
+  LEVELS = [...new Set(AREAS.map(a => a.level))].sort((a, b) => lvNum(b) - lvNum(a)) // highest on top
+  // List view order: top floor first, then zones from last letter to first (Zone P ... Zone A).
+  ZONES_DESC = [...AREAS].sort((a, b) => lvNum(b.level) - lvNum(a.level) || zone(b).localeCompare(zone(a)))
+  CLOSE = SLOTS[SLOTS.length - 1] + 1 // closing time: the last slot ends here
+}
 const span = (r: Run) => `${hh(HOURS[r.start])}–${hh(HOURS[r.start] + r.len)}`
 // red (1h) to green (all day); grey when fully booked
 // One emerald hue: pale for an hour or two, deep for free all day; light grey when fully booked.
 const color = (len: number, alpha = 1) => len ? `oklch(${0.86 - 0.24 * len / HOURS.length} ${0.08 + 0.06 * len / HOURS.length} 162 / ${alpha})` : `oklch(0.84 0.01 250 / ${alpha})`
-// Seat fill as a clock face, ignoring the time filter: each opening hour (10:00-20:00) fills its 30° wedge, green if free
-// (deeper the more hours the seat is free), grey if booked or past. 8-10 o'clock is closing time, so always grey.
+// Seat fill as a clock face, ignoring the time filter: each opening hour fills its 30° wedge, green if free
+// (deeper the more hours the seat is free), grey if booked, past or closed.
 const HourFill = ({ a }: { a: boolean[] }) => {
   const len = a.filter(Boolean).length
-  const wedge = (k: number) => { const i = HOURS.indexOf(k < 8 ? k + 12 : k); return color(i >= 0 && a[i] ? len : 0) }
+  const wedge = (k: number) => { const i = HOURS.findIndex(h => h % 12 === k); return color(i >= 0 && a[i] ? len : 0) }
   // Inline SVG, not conic-gradient (Safari draws thin stripes unevenly) nor a data: URL (NLB's CSP blocks data: images).
   return (
     <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden className="pointer-events-none absolute inset-0 size-full">
@@ -60,7 +69,8 @@ const ymd = (d: Date) => [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n 
 const dateFor = (day: string) => { const d = new Date(); if (day === 'tomorrow') d.setDate(d.getDate() + 1); return ymd(d) }
 
 // Seats still to book for the rest of the group, each on that person's own account.
-type Pending = { seats: string[]; start: number; hours: number; date: string; shared?: boolean }
+// branch: the library the seats are in (start indexes its hours). Saved before libraries existed = Woodlands.
+type Pending = { seats: string[]; start: number; hours: number; date: string; shared?: boolean; branch?: number }
 // rest = the group's other seats, saved as Pending once this one is booked; isPartner = booking pending.seats[0].
 type Booking = { seat: string; start?: number; hours?: number; rest?: string[]; isPartner?: boolean }
 const PENDING = 'sfPendingPartner'
@@ -69,39 +79,55 @@ const loadPending = (): Pending | null => {
   try {
     const p = JSON.parse(localStorage.getItem(PENDING) || 'null')
     if (p?.seat) p.seats = [p.seat] // saved by the older pair-only version
+    if (p) p.branch ??= 31
     return p && p.date >= dateFor('today') && p.seats?.length ? p : null
   } catch { return null }
 }
 const savePending = (p: Pending | null) => { try { p?.seats.length ? localStorage.setItem(PENDING, JSON.stringify(p)) : localStorage.removeItem(PENDING) } catch { /* storage blocked */ } }
-// Group link sent to a friend: /seatbooking/?seat=S215&date=2026-11-29&time=10&hours=2 opens that seat's booking.
+// Group link sent to a friend: /seatbooking/?seat=S215&date=2026-11-29&time=10&hours=2&branch=31 opens that seat's booking.
+// User settings. nav 'auto' = bottom bar on phones (thumb reach), top bar from sm up.
+// favs = favourite seats per library id, as typed, e.g. "S1-S12, S20". library = the one to open with.
+type Settings = { nav: 'auto' | 'top' | 'bottom'; view: 'map' | 'list'; people: number; lowFirst: boolean; favs: Record<string, string>; zoneView: 'map' | 'list'; theme: 'system' | 'light' | 'dark'; shareTip: boolean; library: number }
+const SETTINGS = 'sfSettings', DEFAULTS: Settings = { nav: 'auto', view: 'map', people: 1, lowFirst: false, favs: {}, zoneView: 'map', theme: 'system', shareTip: true, library: 31 }
+function loadSettings(): Settings {
+  try {
+    const s = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(SETTINGS) || '{}') }
+    if (typeof s.favs === 'string') s.favs = { 31: s.favs } // saved when there was only Woodlands
+    return s
+  } catch { return DEFAULTS }
+}
 // Saved as Pending so it survives the NLB sign-in redirect; the params are then dropped so a reload doesn't reopen it.
-const LINK = ['seat', 'date', 'time', 'hours']
-const linked = ((): Pending | null => {
-  const q = new URLSearchParams(location.search), seat = q.get('seat') || '', date = q.get('date') || '', i = HOURS.indexOf(+(q.get('time') || 0))
-  if (!AREA_OF.has(seat) || i < 0 || ![dateFor('today'), dateFor('tomorrow')].includes(date)) return null // the app only shows these two days
+// Library: the link's (links from before libraries existed are Woodlands), else this tab's last pick, else the default.
+const LINK = ['seat', 'date', 'time', 'hours', 'branch']
+const BRANCH_KEY = 'sfBranch'
+{
+  const q = new URLSearchParams(location.search), link = q.has('seat') ? +(q.get('branch') || 31) : 0
+  let tab = 0
+  try { tab = +(sessionStorage.getItem(BRANCH_KEY) || 0); if (link) sessionStorage.setItem(BRANCH_KEY, String(link)) } catch { /* storage blocked */ }
+  selectBranch(link || tab || loadSettings().library)
+}
+let linked = ((): Pending | null => {
+  const q = new URLSearchParams(location.search), seat = q.get('seat') || '', date = q.get('date') || '', t = +(q.get('time') || 0)
+  if (!AREA_OF.has(seat) || !SLOTS.includes(t) || ![dateFor('today'), dateFor('tomorrow')].includes(date)) return null // the app only shows these two days
   const u = new URL(location.href); LINK.forEach(k => u.searchParams.delete(k)); history.replaceState(history.state, '', u)
-  const p = { seats: [seat], start: i, hours: Math.min(MAX_HOURS, +(q.get('hours') || 1) || 1), date, shared: true }
+  const p = { seats: [seat], start: HOURS.indexOf(t), hours: Math.min(MAX_HOURS, +(q.get('hours') || 1) || 1), date, shared: true, branch: BR.id }
   savePending(p)
   return p
 })()
 // NLB releases tomorrow's seats at 12:00 noon; before that, searching tomorrow fails with a validation error.
 const early = () => new Date().getHours() < 12
 const EARLY = "Tomorrow's seats open at 12:00 noon today."
-const linkOpen = linked && (linked.date === dateFor('today') || !early()) ? linked : null // too early: just keep it as Pending
-const shareLink = (p: Pending, seat: string) => location.origin + '/seatbooking/?' + new URLSearchParams({ seat, date: p.date, time: String(HOURS[p.start]), hours: String(p.hours) })
+let linkOpen = linked && (linked.date === dateFor('today') || !early()) ? linked : null // too early: just keep it as Pending
+const shareLink = (p: Pending, seat: string) => location.origin + '/seatbooking/?' + new URLSearchParams({ seat, date: p.date, time: String(HOURS[p.start]), hours: String(p.hours), branch: String(BR.id) })
 
-// Scan results are cached per date, so reloads, profile switches and day toggles don't hit NLB again.
+// Scan results are cached per library and date, so reloads, profile switches and day toggles don't hit NLB again.
 // Refresh always rescans. shortcut: stale after 10 min; seats booked by others meanwhile show as free until then.
 type Scan = { date: string; at: number; avail: Avail; codes: Record<string, string> }
 const SCAN = 'sfScan:', TTL = 10 * 60e3
+const scanKey = (date: string) => `${SCAN}${BR.id}:${date}`
 const loadScan = (date: string): Scan | null => {
-  try { const d = JSON.parse(localStorage.getItem(SCAN + date) || 'null'); return d && Date.now() - d.at < TTL ? d : null } catch { return null }
+  try { const d = JSON.parse(localStorage.getItem(scanKey(date)) || 'null'); return d && Date.now() - d.at < TTL ? d : null } catch { return null }
 }
-// User settings. nav 'auto' = bottom bar on phones (thumb reach), top bar from sm up.
-// favs = favourite seats as typed, e.g. "S1-S12, S20".
-type Settings = { nav: 'auto' | 'top' | 'bottom'; view: 'map' | 'list'; people: number; lowFirst: boolean; favs: string; zoneView: 'map' | 'list'; theme: 'system' | 'light' | 'dark'; shareTip: boolean }
-const SETTINGS = 'sfSettings', DEFAULTS: Settings = { nav: 'auto', view: 'map', people: 1, lowFirst: false, favs: '', zoneView: 'map', theme: 'system', shareTip: true }
-const loadSettings = (): Settings => { try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(SETTINGS) || '{}') } } catch { return DEFAULTS } }
 const saveSettings = (s: Settings) => { try { localStorage.setItem(SETTINGS, JSON.stringify(s)) } catch { /* storage blocked */ } }
 const NAV = {
   top: { bar: 'sticky top-0 border-b', main: '' },
@@ -115,7 +141,7 @@ declare const __VERSION__: string
 declare const __CHANGES__: { v: string; sha: string; msg: string }[]
 const seeVersion = () => { try { if (__VERSION__ !== '0.0.0') localStorage.setItem('sfVersion', __VERSION__) } catch { /* storage blocked */ } }
 let oldVersion = ''
-const updated = (() => {
+let updated = (() => {
   try {
     const old = oldVersion = localStorage.getItem('sfVersion') || ''
     if (!old) seeVersion() // first install: nothing to announce
@@ -133,9 +159,21 @@ const latestVersion = (): Promise<string> => {
   return fetch(url, { cache: 'no-store' }).then(r => r.ok ? r.text() : '', () => '')
 }
 
-const saveScan = (d: Scan) => { try { localStorage.setItem(SCAN + d.date, JSON.stringify(d)) } catch { /* storage blocked: no cache */ } }
+const saveScan = (d: Scan) => { try { localStorage.setItem(scanKey(d.date), JSON.stringify(d)) } catch { /* storage blocked: no cache */ } }
 
-export default function App() {
+// Picking a library remounts App, so every per-library state and memo starts fresh.
+export default function Root() {
+  const [id, setId] = useState(BR.id)
+  const onBranch = (b: number) => {
+    selectBranch(b)
+    try { sessionStorage.setItem(BRANCH_KEY, String(BR.id)) } catch { /* storage blocked */ }
+    linked = linkOpen = null; updated = '' // startup messages belong to the first library only
+    setId(BR.id)
+  }
+  return <App key={id} onBranch={onBranch} />
+}
+
+function App({ onBranch }: { onBranch: (id: number) => void }) {
   // Today while the library is open; once it has closed (after the last slot), tomorrow.
   const [day, setDay] = useState(() => linkOpen ? (linkOpen.date === dateFor('today') ? 'today' : 'tomorrow') : new Date().getHours() > HOURS[HOURS.length - 1] ? 'tomorrow' : 'today')
   const date = dateFor(day)
@@ -200,17 +238,23 @@ export default function App() {
   const [from, setFrom] = useState(HOURS[0])
   const [to, setTo] = useState(CLOSE)
   const avail = useMemo(() => Object.fromEntries(Object.entries(data?.avail ?? {}).map(([k, a]) => [k, a.map((v, i) => v && HOURS[i] >= from && HOURS[i] < to)])), [data, from, to])
-  const runs = useMemo(() => new Map(WRL_AREAS.flatMap(a => a.seats.map(s => [s[0], longestRun(avail[s[0]] ?? [])] as const))), [avail])
-  const byZone = useMemo(() => new Map(WRL_AREAS.map(a => [a.id, groups(a.seats.map(([key, x, y]) => ({ key, x: x * a.w, y: y * a.h })), avail, people)])), [avail, people])
+  const runs = useMemo(() => new Map(AREAS.flatMap(a => a.names.map(n => [n, longestRun(avail[n] ?? [])] as const))), [avail])
+  // Groups need seat positions; seats missing from the plan only count when booking alone.
+  const byZone = useMemo(() => new Map(AREAS.map(a => {
+    const g = groups(a.seats.map(([key, x, y]) => ({ key, x: x * a.w!, y: y * a.h! })), avail, people)
+    if (people === 1) g.push(...a.unplaced.map(n => ({ seats: [n], run: runs.get(n)! })).filter(u => u.run.len))
+    return [a.id, g.sort((p, q) => q.run.len - p.run.len)]
+  })), [avail, people, runs])
   const top = useMemo(() => [...byZone.values()].flat().sort((p, q) => q.run.len - p.run.len).slice(0, 30), [byZone])
   // Collapsed sidebar: just the best seat (or group) from each zone.
   const topPerZone = useMemo(() => [...byZone.values()].flatMap(g => g.slice(0, 1)).sort((p, q) => q.run.len - p.run.len), [byZone])
   const [showAllBest, setShowAllBest] = useState(false)
-  const favs = useMemo(() => new Set([...parseSeats(settings.favs)].filter(n => AREA_OF.has(n))), [settings.favs])
+  const favText = settings.favs[BR.id] ?? ''
+  const favs = useMemo(() => new Set([...parseSeats(favText)].filter(n => AREA_OF.has(n))), [favText])
   const toggleFav = (n: string) => {
-    const f = parseSeats(settings.favs)
+    const f = parseSeats(favText)
     if (!f.delete(n)) f.add(n)
-    setSettings({ ...settings, favs: formatSeats(f) })
+    setSettings({ ...settings, favs: { ...settings.favs, [BR.id]: formatSeats(f) } })
   }
   const noneFree = !!data && ![...runs.values()].some(r => r.len)
   // Phones: the swipe hint is pinned above the bottom nav until the Best seats card scrolls into view.
@@ -223,7 +267,7 @@ export default function App() {
     io.observe(el)
     return () => io.disconnect()
   }, [view, showSettings])
-  const area = WRL_AREAS.find(a => a.id === areaId)
+  const area = AREAS.find(a => a.id === areaId)
 
   const openSeat = (b: Booking) => setBooking(b)
   // iPhone share sheet (Messages etc.); desktop Chrome has no share sheet everywhere, so copy instead.
@@ -250,7 +294,8 @@ export default function App() {
   const onCancelled = (b: MyBooking) => {
     setNotice(`Cancelled ${b.seat}, ${b.startTime.slice(11, 16)}–${b.endTime.slice(11, 16)} on ${b.startTime.slice(0, 10)}.`)
     const s = +b.startTime.slice(11, 13), e = +b.endTime.slice(11, 13), nowH = new Date().getHours()
-    if (b.startTime.slice(0, 10) === date) setData(d => d?.avail[b.seat] ? { ...d, avail: { ...d.avail, [b.seat]: d.avail[b.seat].map((v, i) => v || (HOURS[i] >= s && HOURS[i] < e && (date !== dateFor('today') || HOURS[i] > nowH))) } } : d)
+    // shortcut: assumes NLB's booking has branchName; without it a same-named seat elsewhere may be freed until the next scan.
+    if (b.startTime.slice(0, 10) === date && (!b.branchName || b.branchName === BR.name)) setData(d => d?.avail[b.seat] ? { ...d, avail: { ...d.avail, [b.seat]: d.avail[b.seat].map((v, i) => v || (HOURS[i] >= s && HOURS[i] < e && (date !== dateFor('today') || HOURS[i] > nowH))) } } : d)
     refreshAccount()
   }
 
@@ -260,7 +305,7 @@ export default function App() {
   )
 
   // List view: a section per level (L3 down to L1), each with collapsed zones; each zone toggles its own list/map.
-  const defaultMaps = () => new Set(settings.zoneView === 'map' ? WRL_AREAS.map(a => a.id) : [])
+  const defaultMaps = () => new Set(settings.zoneView === 'map' ? AREAS.map(a => a.id) : [])
   const [zoneMaps, setZoneMaps] = useState(defaultMaps)
   // Theme: on <html> so dialogs and menus (portalled to body) follow it; 'system' tracks the phone's setting live.
   useEffect(() => {
@@ -270,20 +315,20 @@ export default function App() {
     return () => mq.removeEventListener('change', apply)
   }, [settings.theme])
   useEffect(() => setZoneMaps(defaultMaps()), [settings.zoneView]) // eslint-disable-line react-hooks/exhaustive-deps
-  const allMaps = zoneMaps.size === WRL_AREAS.length
+  const allMaps = zoneMaps.size === AREAS.length
   const setZoneMap = (id: number, on: boolean) => setZoneMaps(m => { const n = new Set(m); if (on) n.add(id); else n.delete(id); return n })
   const zoneList = (
     <div className="space-y-6">
       {/* Level order, remembered: highest first (default) or lowest first; zones within a level follow. */}
       <div className="-mb-4 flex justify-end gap-2">
         {/* Switch every zone at once; each zone's own toggle still works after. */}
-        <Button variant="outline" size="sm" onClick={() => setZoneMaps(allMaps ? new Set() : new Set(WRL_AREAS.map(a => a.id)))}>
+        <Button variant="outline" size="sm" onClick={() => setZoneMaps(allMaps ? new Set() : new Set(AREAS.map(a => a.id)))}>
           {allMaps ? <List /> : <MapIcon />}{allMaps ? 'All lists' : 'All maps'}
         </Button>
-        <Button variant="outline" size="sm" onClick={() => setSettings({ ...settings, lowFirst: !settings.lowFirst })}
+        {LEVELS.length > 1 && <Button variant="outline" size="sm" onClick={() => setSettings({ ...settings, lowFirst: !settings.lowFirst })}
           aria-label={`Showing ${settings.lowFirst ? 'lowest' : 'highest'} level first. Reverse order`}>
-          <ArrowUpDown />{settings.lowFirst ? 'Level 1 → 3' : 'Level 3 → 1'}
-        </Button>
+          <ArrowUpDown />{settings.lowFirst ? `Level ${LEVELS.at(-1)} → ${LEVELS[0]}` : `Level ${LEVELS[0]} → ${LEVELS.at(-1)}`}
+        </Button>}
       </div>
       {favs.size > 0 && (
         <section className="space-y-2">
@@ -301,14 +346,14 @@ export default function App() {
           <h2 className="px-1 text-sm font-semibold uppercase tracking-wider text-muted-foreground">Level {level}</h2>
           {(settings.lowFirst ? [...ZONES_DESC].reverse() : ZONES_DESC).filter(a => a.level === level).map(a => {
             const g = byZone.get(a.id)!
-            const n = a.seats.filter(s => runs.get(s[0])?.len).length
+            const n = a.names.filter(s => runs.get(s)?.len).length
             const map = zoneMaps.has(a.id)
             return (
               <details key={a.id} className="group rounded-xl border bg-card">
                 <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
                   <span className="size-2.5 shrink-0 rounded-full" style={{ background: color(g[0]?.run.len ?? 0) }} />
                   <span className="flex-1 font-medium">{zone(a)}</span>
-                  <Badge variant="secondary">{data ? `${n}/${a.seats.length} free` : '…'}</Badge>
+                  <Badge variant="secondary">{data ? `${n}/${a.names.length} free` : '…'}</Badge>
                   <ChevronDown className="size-4 text-muted-foreground transition group-open:rotate-180" />
                 </summary>
                 <div className="px-4 pb-3">
@@ -370,7 +415,7 @@ export default function App() {
       }}
       onBooked={(start, hours) => {
         onBooked(booking, start, hours)
-        if (booking.rest?.length) { const p = { seats: booking.rest, start, hours, date }; savePending(p); setPending(p) }
+        if (booking.rest?.length) { const p = { seats: booking.rest, start, hours, date, branch: BR.id }; savePending(p); setPending(p) }
       }} />
   )
 
@@ -392,10 +437,19 @@ export default function App() {
       <div className="min-h-screen overflow-x-clip bg-muted/40 font-sans text-foreground antialiased">
         <header ref={navRef} className={cn(NAV[settings.nav].bar, 'z-[51] bg-background/85 backdrop-blur')}>
           <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-2 px-3 py-2 sm:gap-3 sm:px-4 sm:py-3">
-            <button className="mr-auto text-left" onClick={() => { setAreaId(null); setShowSettings(false) }}>
-              <div className="text-xs font-medium uppercase tracking-wider text-primary">Seat Finder</div>
-              <div className="text-base font-semibold leading-tight sm:text-lg">Woodlands Library</div>
-            </button>
+            <div className="mr-auto min-w-0 text-left">
+              <button className="block text-xs font-medium uppercase tracking-wider text-primary" onClick={() => { setAreaId(null); setShowSettings(false) }}>Seat Finder</button>
+              {/* The library name is the picker. */}
+              <Select value={String(BR.id)} onValueChange={v => onBranch(+v)}>
+                <SelectTrigger aria-label={`Library: ${BR.name}. Change library`}
+                  className="h-auto max-w-[70vw] border-0 bg-transparent p-0 text-base font-semibold leading-tight shadow-none hover:text-primary focus-visible:ring-0 sm:max-w-xs sm:text-lg dark:bg-transparent dark:hover:bg-transparent">
+                  <SelectValue>{BR.name}</SelectValue>
+                </SelectTrigger>
+                <SelectContent position="popper" align="start" className="max-h-[60vh]">
+                  {LIBRARIES.map(b => <SelectItem key={b.id} value={String(b.id)}>{b.name}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
             {/* What to show: day, group size, view. */}
             <div className="order-last flex w-full items-center gap-1 sm:order-none sm:w-auto sm:gap-3">
             <Button variant="outline" size="sm" className="sm:w-28" onClick={() => day === 'today' && early() ? setNotice(EARLY) : setDay(d => d === 'today' ? 'tomorrow' : 'today')}
@@ -430,7 +484,7 @@ export default function App() {
             <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => setNonce(n => n + 1)} disabled={progress != null}
               title="Refresh seats. Shows when they were last checked.">
               <RefreshCw className={cn(progress != null && 'animate-spin')} />
-              <span className={cn(progress == null && 'hidden sm:inline')}>{progress != null ? `${progress + 1}/${HOURS.length}` : data ? new Date(data.at).toTimeString().slice(0, 5) : ''}</span>
+              <span className={cn(progress == null && 'hidden sm:inline')}>{progress != null ? `${progress + 1}/${SLOTS.length}` : data ? new Date(data.at).toTimeString().slice(0, 5) : ''}</span>
             </Button>
             <ProfileMenu current={account?.name} profiles={profiles} />
           </div>
@@ -440,19 +494,24 @@ export default function App() {
           {showSettings ? <SettingsPage s={settings} onChange={setSettings} profiles={profiles} current={account?.name}
             onRemove={async n => { await removeProfile(n); setProfiles(await listProfiles()) }} onDone={() => setShowSettings(false)} /> : <>
           <div className="min-w-0 space-y-4">
-            {pending && (
+            {pending && (() => {
+              // Seats saved at another library: its hours differ, so only offer to go there.
+              const pb = BRANCHES.find(b => b.id === pending.branch) ?? BR, here = pb === BR, h0 = slotsOf(pb)[0] + pending.start
+              return (
               <Alert>
                 <Users />
-                <AlertTitle>Group seat{pending.seats.length > 1 ? 's' : ''} {pending.seats.join(', ')}, {span({ start: pending.start, len: pending.hours })} on {pending.date}</AlertTitle>
+                <AlertTitle>Group seat{pending.seats.length > 1 ? 's' : ''} {pending.seats.join(', ')}{here ? '' : ` at ${pb.short}`}, {hh(h0)}–{hh(h0 + pending.hours)} on {pending.date}</AlertTitle>
                 <AlertDescription className="flex flex-wrap items-center gap-2">
                   <span>{pending.shared ? `Shared with you: book ${pending.seats[0]} on your account.` : `Send each person their seat's link, or switch to the next person's profile and book ${pending.seats[0]}.`}</span>
-                  {pending.date === date && <Button size="xs" onClick={() => openSeat({ seat: pending.seats[0], start: pending.start, hours: pending.hours, isPartner: true })}>Book {pending.seats[0]}</Button>}
-                  {!pending.shared && <ShareSeats seats={pending.seats} small onShare={seats => share(pending, seats)} />}
+                  {!here && <Button size="xs" onClick={() => onBranch(pb.id)}>Go to {pb.short}</Button>}
+                  {here && pending.date === date && <Button size="xs" onClick={() => openSeat({ seat: pending.seats[0], start: pending.start, hours: pending.hours, isPartner: true })}>Book {pending.seats[0]}</Button>}
+                  {here && !pending.shared && <ShareSeats seats={pending.seats} small onShare={seats => share(pending, seats)} />}
                   <ProfileMenu current={account?.name} profiles={profiles} />
                   <Button size="xs" variant="ghost" onClick={() => { savePending(null); setPending(null) }}>Dismiss</Button>
                 </AlertDescription>
               </Alert>
-            )}
+              )
+            })()}
             {account && <MyBookings account={account} onCancelled={onCancelled} />}
             {error && <Alert variant="destructive"><AlertTitle>Could not load seats</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
             {noneFree && <Alert><AlertTitle>No free seats on {date}{from > HOURS[0] || to < CLOSE ? `, ${hh(from)}–${hh(to)}` : ''}</AlertTitle><AlertDescription>Tomorrow's seats are released at 12:00 noon.</AlertDescription></Alert>}
@@ -524,52 +583,75 @@ function Floors({ runs, favs, loaded, onZone }: { runs: Map<string, Run>; favs: 
   return (
     <div className="flex flex-col items-center pb-10 pt-2">
       <Legend hasFavs={favs.size > 0} />
-      {LEVELS.map((lv, i) => {
-        const zones = WRL_AREAS.filter(a => a.level === lv)
-        const free = zones.flatMap(a => a.seats).filter(s => runs.get(s[0])?.len).length
-        return (
-          <div key={lv} className="floor-row relative flex w-full items-center gap-4" style={{ marginTop: i ? -70 : 0, zIndex: LEVELS.length - i }}>
-            <div className="w-20 shrink-0">
-              <div className="sf-fade text-2xl font-semibold">L{lv}</div>
-              <div className="sf-fade text-xs text-muted-foreground">{loaded ? `${free} seats free` : 'Scanning…'}</div>
-            </div>
-            <div className="floor w-full max-w-[560px] rounded-2xl border bg-card p-3 shadow-xl">
-              <div className="relative">
-                <img src={IMG + LEVEL_PLANS[lv]} alt={`Level ${lv} floor plan`} className="block w-full select-none rounded-lg" draggable={false} />
-                {/* Zone shapes traced from the markers NLB draws on the plan, so rotated zones line up. */}
-                <div className="zone-fx absolute inset-0">
-                <svg viewBox="0 0 1 1" preserveAspectRatio="none" className="size-full" aria-hidden>
-                  {zones.map(a => (
-                    <polygon key={a.id} points={a.poly.join(' ')} onClick={() => onZone(a.id)}
-                      fill={color(Math.max(0, ...a.seats.map(s => runs.get(s[0])?.len ?? 0)), 0.6)}
-                      stroke="white" strokeWidth={2} vectorEffect="non-scaling-stroke"
-                      className="zone cursor-pointer transition hover:stroke-foreground" />
-                  ))}
-                </svg>
-                </div>
-                {zones.map(a => {
-                  const n = a.seats.filter(s => runs.get(s[0])?.len).length
-                  const fav = a.seats.filter(s => favs.has(s[0])), favFree = fav.some(s => runs.get(s[0])?.len)
-                  const cx = a.poly.reduce((s, p) => s + p[0], 0) / 4, cy = a.poly.reduce((s, p) => s + p[1], 0) / 4
-                  return (
-                    <Tooltip key={a.id}>
-                      <TooltipTrigger asChild>
-                        <button onClick={() => onZone(a.id)} aria-label={`${a.name}, ${n} seats free${fav.length ? favFree ? ', a favorite is free' : ', favorites booked' : ''}`}
-                          className="absolute -translate-1/2 whitespace-nowrap rounded-full border bg-background px-1.5 text-[10px] font-semibold leading-4 shadow-sm hover:bg-foreground hover:text-background"
-                          style={{ left: cx * 100 + '%', top: cy * 100 + '%' }}>
-                          {zone(a).replace(/^Zone /, '').replace('Discussion Room', 'Room')} {loaded ? n : '…'}
-                          {fav.length > 0 && <Star className={cn('-mt-0.5 ml-0.5 inline size-2.5 text-amber-500', loaded && favFree && 'fill-current')} />}
-                        </button>
-                      </TooltipTrigger>
-                      <TooltipContent>{zone(a)} · {loaded ? `${n} seats free` : 'scanning'}</TooltipContent>
-                    </Tooltip>
-                  )
-                })}
-              </div>
-            </div>
+      {LEVELS.map((lv, i) => <Floor key={lv} lv={lv} i={i} runs={runs} favs={favs} loaded={loaded} onZone={onZone} />)}
+    </div>
+  )
+}
+
+// NLB draws each zone on its own copy of the level's plan; copies of one plan (same image, or the same size within 2%)
+// share a plate. A level with several different plans shows one at a time; zones not on it are chips under the plan.
+const samePlan = (a: Area, b: Area) => a.fp === b.fp || (!!a.fw && !!b.fw && Math.abs(a.fw - b.fw) <= a.fw * .02 && Math.abs(a.fh! - b.fh!) <= a.fh! * .02)
+const plansOf = (zones: Area[]) => {
+  const out: Area[][] = []
+  for (const a of zones.filter(z => z.fp && z.poly)) { const g = out.find(g => samePlan(g[0], a)); if (g) g.push(a); else out.push([a]) }
+  return out.sort((p, q) => q.length - p.length)
+}
+// Chip text: "Zone A" -> "A", "Zone 1 (MMS Zone)" -> "1", "Express Seats Zone D1" -> "D1"; long names are cut off (tooltip has all).
+const chipLabel = (a: Area) => zone(a).replace(/^(Express Seats )?Zone /, '').replace(/ \(.*\)$/, '').replace('Discussion Room', 'Room')
+
+function Floor({ lv, i, runs, favs, loaded, onZone }: { lv: string; i: number; runs: Map<string, Run>; favs: Set<string>; loaded: boolean; onZone: (id: number) => void }) {
+  const zones = AREAS.filter(a => a.level === lv)
+  const plans = useMemo(() => plansOf(zones), [lv]) // eslint-disable-line react-hooks/exhaustive-deps
+  const [pi, setPi] = useState(0)
+  const shown = plans[pi] ?? [], rest = zones.filter(a => !shown.includes(a))
+  const free = zones.flatMap(a => a.names).filter(n => runs.get(n)?.len).length
+  const info = (a: Area) => {
+    const n = a.names.filter(s => runs.get(s)?.len).length
+    const fav = a.names.filter(s => favs.has(s)), favFree = fav.some(s => runs.get(s)?.len)
+    return { n, fav, favFree, label: `${a.name}, ${n} seats free${fav.length ? favFree ? ', a favorite is free' : ', favorites booked' : ''}` }
+  }
+  const chip = (a: Area, style?: React.CSSProperties, onClick = () => onZone(a.id)) => {
+    const { n, fav, favFree, label } = info(a)
+    return (
+      <Tooltip key={a.id}>
+        <TooltipTrigger asChild>
+          <button onClick={onClick} aria-label={label} style={style}
+            className={cn('max-w-32 truncate whitespace-nowrap rounded-full border bg-background px-1.5 text-[10px] font-semibold leading-4 shadow-sm hover:bg-foreground hover:text-background', style && 'absolute -translate-1/2')}>
+            {style ? chipLabel(a) : zone(a)} {loaded ? n : '…'}
+            {fav.length > 0 && <Star className={cn('-mt-0.5 ml-0.5 inline size-2.5 text-amber-500', loaded && favFree && 'fill-current')} />}
+          </button>
+        </TooltipTrigger>
+        <TooltipContent>{zone(a)} · {loaded ? `${n} seats free` : 'scanning'}</TooltipContent>
+      </Tooltip>
+    )
+  }
+  return (
+    <div className="floor-row relative flex w-full items-center gap-4" style={{ marginTop: i ? -70 : 0, zIndex: LEVELS.length - i }}>
+      <div className="w-20 shrink-0">
+        <div className="sf-fade text-2xl font-semibold">{lvLabel(lv)}</div>
+        <div className="sf-fade text-xs text-muted-foreground">{loaded ? `${free} seats free` : 'Scanning…'}</div>
+      </div>
+      <div className="floor w-full max-w-[560px] rounded-2xl border bg-card p-3 shadow-xl">
+        {shown.length > 0 && <div className="relative">
+          <img src={IMG + shown[0].fp} alt={`Level ${lv} floor plan`} className="block w-full select-none rounded-lg" draggable={false} />
+          {/* Zone shapes traced from the markers NLB draws on the plan, so rotated zones line up. */}
+          <div className="zone-fx absolute inset-0">
+          <svg viewBox="0 0 1 1" preserveAspectRatio="none" className="size-full" aria-hidden>
+            {shown.map(a => (
+              <polygon key={a.id} points={a.poly!.join(' ')} onClick={() => onZone(a.id)}
+                fill={color(Math.max(0, ...a.names.map(s => runs.get(s)?.len ?? 0)), 0.6)}
+                stroke="white" strokeWidth={2} vectorEffect="non-scaling-stroke"
+                className="zone cursor-pointer transition hover:stroke-foreground" />
+            ))}
+          </svg>
           </div>
-        )
-      })}
+          {shown.map(a => chip(a, { left: a.poly!.reduce((s, p) => s + p[0], 0) / 4 * 100 + '%', top: a.poly!.reduce((s, p) => s + p[1], 0) / 4 * 100 + '%' }))}
+        </div>}
+        {/* Zones on another plan of this level (tapping shows that plan too), or with no plan at all. */}
+        {rest.length > 0 && <div className={cn('flex flex-wrap gap-1.5', shown.length && 'mt-2')}>
+          {rest.map(a => chip(a, undefined, () => { const k = plans.findIndex(g => g.includes(a)); if (k >= 0) setPi(k); onZone(a.id) }))}
+        </div>}
+      </div>
     </div>
   )
 }
@@ -577,13 +659,13 @@ function Floors({ runs, favs, loaded, onZone }: { runs: Map<string, Run>; favs: 
 function ZoneView({ area, avail, runs, favs, selected, onClose, onSeat, children }: {
   area: Area; avail: Avail; runs: Map<string, Run>; favs: Set<string>; selected?: string; onClose: () => void; onSeat: (seat: string) => void; children?: React.ReactNode
 }) {
-  const free = area.seats.filter(s => runs.get(s[0])?.len).length
+  const free = area.names.filter(s => runs.get(s)?.len).length
   return (
     <Dialog open onOpenChange={o => !o && onClose()}>
       <DialogContent className="top-[calc(var(--sf-nav-t,0px)+.5rem)] bottom-[calc(var(--sf-nav-b,0px)+.5rem)] flex translate-y-0 flex-col sm:max-w-4xl" onOpenAutoFocus={e => e.preventDefault()}>
       <DialogHeader className="flex flex-row flex-wrap items-center gap-3 pr-8">
         <DialogTitle className="text-lg">{area.name}</DialogTitle>
-        <Badge variant="secondary">{free}/{area.seats.length} free</Badge>
+        <Badge variant="secondary">{free}/{area.names.length} free</Badge>
         <DialogDescription className="sr-only">Seat plan. Pick a seat to see its hours and book it below.</DialogDescription>
       </DialogHeader>
         <div className="min-h-0 flex-1 overflow-auto rounded-lg border">
@@ -597,41 +679,48 @@ function ZoneView({ area, avail, runs, favs, selected, onClose, onSeat, children
   )
 }
 
-// The zone's seat plan image with a tappable, colour-coded button per seat.
+// The zone's seat plan image with a tappable, colour-coded button per seat; seats NLB's plan doesn't show are tiles below.
 function SeatPlan({ area, avail, runs, favs, selected, onSeat }: { area: Area; avail: Avail; runs: Map<string, Run>; favs: Set<string>; selected?: string; onSeat: (seat: string) => void }) {
+  // Seat numbers only when every seat shares one letter prefix (S12 -> 12); mixed zones keep the full name.
+  const strip = new Set(area.names.map(n => n.match(/^[A-Z]+/)?.[0])).size === 1
+  const label = (n: string) => strip ? n.replace(/^[A-Z]+/, '') : n
+  const sel = selected && AREA_OF.get(selected) === area ? area.seats.find(s => s[0] === selected) : undefined
+  const tip = (n: string, button: React.ReactElement) => (
+    <Tooltip key={n}>
+      <TooltipTrigger asChild>{button}</TooltipTrigger>
+      <TooltipContent><HourStrip name={n} a={avail[n] ?? []} /></TooltipContent>
+    </Tooltip>
+  )
+  const aria = (n: string) => `${n}, ${runs.get(n)?.len ? runs.get(n)!.len + 'h free' : 'fully booked'}${favs.has(n) ? ', favorite' : ''}`
   return (
+    <>
+      {area.sp && (
         <div className="relative overflow-hidden bg-white">
           <img src={IMG + area.sp} alt={`${area.name} seat plan`} className="block w-full select-none" draggable={false} />
           <div className="seat-fx absolute inset-0">
           {area.seats.map(([name, x, y, w, h]) => {
-            const r = runs.get(name)!
-            return (
-              <Tooltip key={name}>
-                <TooltipTrigger asChild>
-                  <button onClick={() => onSeat(name)} aria-label={`${name}, ${r.len ? r.len + 'h free' : 'fully booked'}${favs.has(name) ? ', favorite' : ''}`}
-                    className={cn('absolute flex items-center justify-center overflow-hidden font-semibold text-slate-900 transition [container-type:inline-size] hover:brightness-110',
-                      !SHAPES[name] && '-translate-x-1/2 -translate-y-1/2 rounded-sm border border-white shadow')}
-                    style={SHAPES[name]
-                      ? { left: SHAPES[name].box[0] * 100 + '%', top: SHAPES[name].box[1] * 100 + '%', width: SHAPES[name].box[2] * 100 + '%', height: SHAPES[name].box[3] * 100 + '%', clipPath: SHAPES[name].clip }
-                      : { left: x * 100 + '%', top: y * 100 + '%', width: w * 100 + '%', height: h * 100 + '%' }}>
-                    <HourFill a={avail[name] ?? []} />
-                    {/* Sized to the seat's width so a 3-digit number fits inside the outline. */}
-                    <span className="relative text-[min(10px,28cqw)] leading-none">{name.slice(1)}</span>
-                  </button>
-                </TooltipTrigger>
-                <TooltipContent><HourStrip name={name} a={avail[name] ?? []} /></TooltipContent>
-              </Tooltip>
-            )
+            const sh = area.shapes[name]
+            return tip(name,
+              <button onClick={() => onSeat(name)} aria-label={aria(name)}
+                className={cn('absolute flex items-center justify-center overflow-hidden font-semibold text-slate-900 transition [container-type:inline-size] hover:brightness-110',
+                  !sh && '-translate-x-1/2 -translate-y-1/2 rounded-sm border border-white shadow')}
+                style={sh
+                  ? { left: sh.box[0] * 100 + '%', top: sh.box[1] * 100 + '%', width: sh.box[2] * 100 + '%', height: sh.box[3] * 100 + '%', clipPath: sh.clip }
+                  : { left: x * 100 + '%', top: y * 100 + '%', width: w * 100 + '%', height: h * 100 + '%' }}>
+                <HourFill a={avail[name] ?? []} />
+                {/* Sized to the seat's width so the number fits inside the outline. */}
+                <span className={cn('relative leading-none', label(name).length > 3 ? 'text-[min(10px,22cqw)]' : 'text-[min(10px,28cqw)]')}>{label(name)}</span>
+              </button>)
           })}
           {/* Star badge at each favourite's top-right corner, outside the seat's clip shape. */}
           {area.seats.filter(([n]) => favs.has(n)).map(([n, x, y, w, h]) => {
-            const [l, t] = SHAPES[n] ? [SHAPES[n].box[0] + SHAPES[n].box[2], SHAPES[n].box[1]] : [x + w / 2, y - h / 2]
+            const sh = area.shapes[n], [l, t] = sh ? [sh.box[0] + sh.box[2], sh.box[1]] : [x + w / 2, y - h / 2]
             return <Star key={n} aria-hidden className="pointer-events-none absolute size-3 -translate-1/2 fill-amber-400 text-amber-600" style={{ left: l * 100 + '%', top: t * 100 + '%' }} />
           })}
           </div>
           {/* Selected seat: a blue ring with a short white highlight circling it (outside .seat-fx so the outline filter leaves it alone). */}
-          {selected && AREA_OF.get(selected) === area && (() => {
-            const sh = SHAPES[selected], [, x, y, w, h] = area.seats.find(s => s[0] === selected)!
+          {sel && (() => {
+            const sh = area.shapes[sel[0]], [, x, y, w, h] = sel
             const [l, t, bw, bh] = sh ? sh.box : [x - w / 2, y - h / 2, w, h]
             const pts = sh?.pts ?? '0,0 100,0 100,100 0,100'
             return (
@@ -644,6 +733,23 @@ function SeatPlan({ area, avail, runs, favs, selected, onSeat }: { area: Area; a
             )
           })()}
         </div>
+      )}
+      {area.unplaced.length > 0 && (
+        <div className="bg-card p-3">
+          <div className="mb-2 text-xs text-muted-foreground">{area.sp ? 'Not shown on NLB\'s seat plan' : 'NLB has no seat plan for this zone'}</div>
+          <div className="flex flex-wrap gap-2">
+            {area.unplaced.map(n => tip(n,
+              <button onClick={() => onSeat(n)} aria-label={aria(n)}
+                className={cn('relative flex h-10 min-w-10 items-center justify-center overflow-hidden rounded-md border border-white px-1.5 text-xs font-semibold text-slate-900 shadow transition hover:brightness-110',
+                  n === selected && 'ring-2 ring-[#0047bb] ring-offset-2 ring-offset-background')}>
+                <HourFill a={avail[n] ?? []} />
+                <span className="relative">{n}</span>
+                {favs.has(n) && <Star aria-hidden className="absolute right-0.5 top-0.5 size-2.5 fill-amber-400 text-amber-600" />}
+              </button>))}
+          </div>
+        </div>
+      )}
+    </>
   )
 }
 
@@ -879,6 +985,7 @@ function ProfileMenu({ current, profiles }: { current?: string; profiles: string
 function SettingsPage({ s, onChange, profiles, current, onRemove, onDone }: {
   s: Settings; onChange: (s: Settings) => void; profiles: string[]; current?: string; onRemove: (name: string) => void; onDone: () => void
 }) {
+  const fav = s.favs[BR.id] ?? ''
   const row = (label: string, value: string, set: (v: string) => void, opts: [string, string][]) => (
     <div className="flex items-center justify-between gap-4 py-2">
       <span className="text-sm">{label}</span>
@@ -905,13 +1012,14 @@ function SettingsPage({ s, onChange, profiles, current, onRemove, onDone }: {
         {row('Start in', s.view, v => onChange({ ...s, view: v as Settings['view'] }), [['map', 'Map view'], ['list', 'List view']])}
         {row('Zones in list view show', s.zoneView, v => onChange({ ...s, zoneView: v as Settings['zoneView'] }), [['map', 'Map'], ['list', 'Seat list']])}
         {row('Shared links', s.shareTip ? 'tip' : 'plain', v => onChange({ ...s, shareTip: v === 'tip' }), [['tip', 'With install tip'], ['plain', 'Link only']])}
+        {row('Default library', String(s.library), v => onChange({ ...s, library: +v }), LIBRARIES.map(b => [String(b.id), b.name]))}
         {row('Usual group size', String(s.people), v => onChange({ ...s, people: +v }), PEOPLE.map(n => [String(n), n === 1 ? 'Just me' : `${n} together`]))}
         <label className="block py-2">
-          <span className="flex items-center justify-between text-sm">Favorite seats<span className="text-xs text-muted-foreground">{parseSeats(s.favs).size ? `${[...parseSeats(s.favs)].filter(n => AREA_OF.has(n)).length} seats` : ''}</span></span>
+          <span className="flex items-center justify-between text-sm">Favorite seats at {BR.short}<span className="text-xs text-muted-foreground">{parseSeats(fav).size ? `${[...parseSeats(fav)].filter(n => AREA_OF.has(n)).length} seats` : ''}</span></span>
           {/* text-base: 16px stops iOS zooming in on focus */}
-          <input value={s.favs} onChange={e => onChange({ ...s, favs: e.target.value })} placeholder="e.g. S1-S12, S20" autoCapitalize="characters" autoCorrect="off" spellCheck={false}
+          <input value={fav} onChange={e => onChange({ ...s, favs: { ...s.favs, [BR.id]: e.target.value } })} placeholder="e.g. S1-S12, S20" autoCapitalize="characters" autoCorrect="off" spellCheck={false}
             className="mt-1.5 h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 sm:text-sm dark:bg-input/30" />
-          <span className="mt-1 block text-xs text-muted-foreground">Seat numbers or ranges, separated by commas. Seat numbers are on each zone's map.</span>
+          <span className="mt-1 block text-xs text-muted-foreground">Seat numbers or ranges, separated by commas. Seat numbers are on each zone's map. Each library keeps its own list.</span>
         </label>
         {canSwitch && (
           <div className="py-2">

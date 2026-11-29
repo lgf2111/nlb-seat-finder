@@ -25,3 +25,4 @@ assert.deepStrictEqual([...parseSeats('S1-S3, r5 S9–7,junk, S2-R4')], ['S1', '
 assert.deepStrictEqual([...parseSeats('')], [])
 assert.strictEqual(formatSeats(['S27', 'S2', 'S1', 'R5', 'S3', 'S4', 'R6']), 'R5-R6, S1-S4, S27')
 assert.strictEqual(formatSeats(parseSeats('S1-S3, S5')), 'S1-S3, S5')
+assert.strictEqual(formatSeats(parseSeats('s48a, S48B, ES12-ES13')), 'ES12-ES13, S48A, S48B')

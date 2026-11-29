@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "NLB Seat Finder",
   "version": "2.1.0",
-  "description": "Replaces the NLB seat booking page with a floor-plan seat finder for Woodlands Library.",
+  "description": "Replaces the NLB seat booking page with a floor-plan seat finder for every NLB library with seat booking.",
   "content_scripts": [
     {
       "matches": [

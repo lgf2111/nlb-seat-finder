@@ -1,10 +1,16 @@
 // Thin client for the NLB seat booking API the site itself uses (same origin, session cookie).
-import { BRANCH_ID } from '@/data/wrl'
-
 const API = '/seatbooking/api/'
 export const IMG = '/seatbooking/img/areas/'
-// shortcut: opening hours are hard-coded (start slots 10:00-19:00); read them from the API if NLB changes hours.
-export const HOURS = [10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+// The chosen library. HOURS = every start hour from its first to last slot (results are indexed by these);
+// SLOTS = the hours actually bookable (Lee Kong Chian closes 13:00-14:00 and 17:00-18:00, so it has gaps).
+// shortcut: hours come from a snapshot of NLB's library data (data-wip/emit.py); re-run it if NLB changes them.
+export let BRANCH = 31
+export let HOURS = [10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+export let SLOTS = HOURS
+export function setBranch(id: number, slots: number[]) {
+  BRANCH = id; SLOTS = slots
+  HOURS = Array.from({ length: slots[slots.length - 1] - slots[0] + 1 }, (_, i) => slots[0] + i)
+}
 export const MAX_HOURS = 4
 
 export const hh = (h: number) => String(h).padStart(2, '0') + ':00'
@@ -110,10 +116,11 @@ export type Avail = Record<string, boolean[]>
 export async function scan(date: string, onProgress: (i: number) => void) {
   const avail: Avail = {}, codes: Record<string, string> = {}
   const now = new Date(), today = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(n => String(n).padStart(2, '0')).join('-')
-  for (const [i, h] of HOURS.entries()) {
+  for (const [k, h] of SLOTS.entries()) {
     if (date === today && h < now.getHours()) continue // slot already over: nothing to book, skip the request
-    onProgress(i)
-    const r = await api(`areas/SearchAvailableAreas?Mode=OffsiteMode&BranchId=${BRANCH_ID}&StartTime=${date}T${hh(h)}:00&DurationInMinutes=60`)
+    onProgress(k)
+    const i = HOURS.indexOf(h)
+    const r = await api(`areas/SearchAvailableAreas?Mode=OffsiteMode&BranchId=${BRANCH}&StartTime=${date}T${hh(h)}:00&DurationInMinutes=60`)
     if (!r.ok) throw new Error(r.j?.title || 'HTTP ' + r.status)
     for (const a of r.j?.areas || [])
       for (const s of a.availableSeats || []) {

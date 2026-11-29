@@ -45,6 +45,7 @@ export function groups(seats: { key: string; x: number; y: number }[], avail: Re
 export function parseSeats(text: string): Set<string> {
   const out = new Set<string>()
   for (const part of text.toUpperCase().split(/[\s,]+/).filter(Boolean)) {
+    if (/^[A-Z]+\d+[A-Z]$/.test(part)) { out.add(part); continue } // lettered seat, e.g. S48A (no ranges)
     const m = part.match(/^([A-Z]+)(\d+)(?:[-–]([A-Z]*)(\d+))?$/)
     if (!m) continue
     const [, p, a, p2, b] = m
@@ -57,7 +58,8 @@ export function parseSeats(text: string): Set<string> {
 
 // Inverse of parseSeats: seat names -> "S1-S4, S27", runs of consecutive numbers collapsed.
 export function formatSeats(names: Iterable<string>): string {
-  const seats = [...names].map(n => n.match(/^([A-Z]+)(\d+)$/)!).filter(Boolean).map(m => [m[1], +m[2]] as const)
+  const all = [...names], other = all.filter(n => !/^[A-Z]+\d+$/.test(n)).sort() // e.g. S48A: listed as is
+  const seats = all.map(n => n.match(/^([A-Z]+)(\d+)$/)!).filter(Boolean).map(m => [m[1], +m[2]] as const)
     .sort((a, b) => a[0].localeCompare(b[0]) || a[1] - b[1])
   const out: string[] = []
   for (let i = 0; i < seats.length; i++) {
@@ -66,5 +68,5 @@ export function formatSeats(names: Iterable<string>): string {
     out.push(seats[i][0] + seats[i][1] + (j > i ? `-${seats[j][0]}${seats[j][1]}` : ''))
     i = j
   }
-  return out.join(', ')
+  return [...out, ...other].join(', ')
 }

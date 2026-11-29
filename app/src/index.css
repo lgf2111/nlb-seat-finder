@@ -156,7 +156,7 @@ body > #app-root, body > ui-alert { display: none !important; }
 .zone-fx { filter: url(#sf-glow); }
 .seat-fx { filter: url(#sf-seat); }
 /* Selected seat: a short white highlight circles the blue ring (pathLength 100, so the dash is 15% of the outline). */
-.sf-comet { stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-dasharray: 15 85; animation: sf-comet 1.6s linear infinite; }
+.sf-comet { stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-dasharray: 15 85; animation: sf-comet 5s linear infinite; }
 @keyframes sf-comet { to { stroke-dashoffset: -100; } }
 @media (prefers-reduced-motion: reduce) { .floor, .zone, .sf-fade, .sf-nudge, .sf-comet { animation: none; } }
 .floor-row:hover .floor { transform: perspective(2000px) rotateX(40deg) rotateZ(-7deg) scale(.9) translateZ(30px); }
