@@ -121,6 +121,8 @@ export async function scan(date: string, onProgress: (i: number) => void) {
     onProgress(k)
     const i = HOURS.indexOf(h)
     const r = await api(`areas/SearchAvailableAreas?Mode=OffsiteMode&BranchId=${BRANCH}&StartTime=${date}T${hh(h)}:00&DurationInMinutes=60`)
+    // NLB rejects a start time already past (e.g. 16:00 at 16:49) with a validation error: skip that hour, don't fail the scan.
+    if (!r.ok && date === today && h === now.getHours()) continue
     if (!r.ok) throw new Error(r.j?.title || 'HTTP ' + r.status)
     for (const a of r.j?.areas || [])
       for (const s of a.availableSeats || []) {
