@@ -9,7 +9,7 @@ export let HOURS = [10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
 export let SLOTS = HOURS
 export function setBranch(id: number, slots: number[]) {
   BRANCH = id; SLOTS = slots
-  HOURS = Array.from({ length: slots[slots.length - 1] - slots[0] + 1 }, (_, i) => slots[0] + i)
+  HOURS = slots.length ? Array.from({ length: slots[slots.length - 1] - slots[0] + 1 }, (_, i) => slots[0] + i) : []
 }
 export const MAX_HOURS = 4
 
