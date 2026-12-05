@@ -8,11 +8,11 @@ const css = readFileSync(new URL('content.css', dist), 'utf8')
 const js = readFileSync(new URL('content.js', dist), 'utf8')
 
 writeFileSync(new URL('nlb-seat-finder.user.js', dist), `// ==UserScript==
-// @name         NLB Seat Finder
+// @name         NLB Seat Booking Plus
 // @namespace    https://github.com/lgf2111/nlb-seat-finder
 // @icon         https://raw.githubusercontent.com/lgf2111/nlb-seat-finder/main/app/public/icon128.png
 // @version      ${process.env.VERSION || '0.0.0'}
-// @description  Floor-plan seat finder for every NLB library on the NLB seat booking page.
+// @description  Floor-plan seat booking for every NLB library on the NLB seat booking page.
 // @match        https://www.nlb.gov.sg/seatbooking/*
 // @run-at       document-idle
 // @inject-into  content

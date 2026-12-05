@@ -274,7 +274,7 @@ function App({ onBranch }: { onBranch: (id: number) => void }) {
   // Several seats go out as one message, one link per line.
   const share = async (p: Pending, seats: string[]) => {
     // Tip goes first: chat apps preview the first link in the message, so it shows the install page's card.
-    const when = `${span({ start: p.start, len: p.hours })} on ${p.date}`, tip = settings.shareTip ? `Install NLB Seat Finder first: ${SITE}\n(without it, ${seats.length > 1 ? 'the links open' : 'the link opens'} NLB's normal page)\n\n` : ''
+    const when = `${span({ start: p.start, len: p.hours })} on ${p.date}`, tip = settings.shareTip ? `Install NLB Seat Booking Plus first: ${SITE}\n(without it, ${seats.length > 1 ? 'the links open' : 'the link opens'} NLB's normal page)\n\n` : ''
     // Link inside the text, not as share()'s url: apps like WhatsApp and Copy keep only the url and drop the text (and the tip).
     const one = seats.length === 1
     const text = tip + (one ? `Book ${seats[0]}, ${when}:\n${shareLink(p, seats[0])}` : `Book one seat each, ${when}:\n` + seats.map(seat => `${seat}: ${shareLink(p, seat)}`).join('\n'))
@@ -304,7 +304,7 @@ function App({ onBranch }: { onBranch: (id: number) => void }) {
       onClick={() => openSeat({ seat: g.seats[0], start: g.run.start, hours: Math.min(g.run.len, MAX_HOURS), rest: g.seats.slice(1) })} />
   )
 
-  // List view: a section per level (L3 down to L1), each with collapsed zones; each zone toggles its own list/map.
+  // List view: a section per level (L3 down to L1), each zone always showing its seats; each zone toggles its own list/map.
   const defaultMaps = () => new Set(settings.zoneView === 'map' ? AREAS.map(a => a.id) : [])
   const [zoneMaps, setZoneMaps] = useState(defaultMaps)
   // Theme: on <html> so dialogs and menus (portalled to body) follow it; 'system' tracks the phone's setting live.
@@ -349,13 +349,13 @@ function App({ onBranch }: { onBranch: (id: number) => void }) {
             const n = a.names.filter(s => runs.get(s)?.len).length
             const map = zoneMaps.has(a.id)
             return (
-              <details key={a.id} className="group rounded-xl border bg-card">
-                <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
+              // Always open: the zone's seats show without a tap, so a seat someone gives you is easy to spot.
+              <div key={a.id} className="rounded-xl border bg-card">
+                <div className="flex items-center gap-3 px-4 py-3">
                   <span className="size-2.5 shrink-0 rounded-full" style={{ background: color(g[0]?.run.len ?? 0) }} />
                   <span className="flex-1 font-medium">{zone(a)}</span>
                   <Badge variant="secondary">{data ? `${n}/${a.names.length} free` : '…'}</Badge>
-                  <ChevronDown className="size-4 text-muted-foreground transition group-open:rotate-180" />
-                </summary>
+                </div>
                 <div className="px-4 pb-3">
                   <ToggleGroup type="single" variant="outline" size="sm" value={map ? 'map' : 'list'} onValueChange={v => v && setZoneMap(a.id, v === 'map')} aria-label={`${zone(a)} view`}>
                     <ToggleGroupItem value="list"><List />List</ToggleGroupItem>
@@ -363,12 +363,9 @@ function App({ onBranch }: { onBranch: (id: number) => void }) {
                   </ToggleGroup>
                   {map
                     ? <div className="mt-3 overflow-hidden rounded-lg border"><SeatPlan area={a} avail={data?.avail ?? {}} runs={runs} favs={favs} selected={booking?.seat} onSeat={seat => setBooking({ seat })} /></div>
-                    : <div className="grid gap-x-8 sm:grid-cols-2">
-                        {g.map(groupRow)}
-                        {!g.length && <Empty loaded={!!data} />}
-                      </div>}
+                    : <SeatChips area={a} avail={data?.avail ?? {}} runs={runs} favs={favs} loaded={!!data} onSeat={seat => setBooking({ seat })} />}
                 </div>
-              </details>
+              </div>
             )
           })}
         </section>
@@ -438,7 +435,7 @@ function App({ onBranch }: { onBranch: (id: number) => void }) {
         <header ref={navRef} className={cn(NAV[settings.nav].bar, 'z-[51] bg-background/85 backdrop-blur')}>
           <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-2 px-3 py-2 sm:gap-3 sm:px-4 sm:py-3">
             <div className="mr-auto min-w-0 text-left">
-              <button className="block text-xs font-medium uppercase tracking-wider text-primary" onClick={() => { setAreaId(null); setShowSettings(false) }}>Seat Finder</button>
+              <button className="block text-xs font-medium uppercase tracking-wider text-primary" onClick={() => { setAreaId(null); setShowSettings(false) }}>Seat Booking Plus</button>
               {/* The library name is the picker. */}
               <Select value={String(BR.id)} onValueChange={v => onBranch(+v)}>
                 <SelectTrigger aria-label={`Library: ${BR.name}. Change library`}
@@ -561,7 +558,35 @@ function Row({ title, sub, run, onClick, loaded = true }: { title: string; sub: 
   )
 }
 
-// Map key: zone colours, and the favourite stars when any are set.
+// All seats in a zone, always visible as colour-coded chips, so a seat number from a friend is easy to find.
+// Seat numbers stripped to digits when every seat shares one letter prefix (S12 -> 12), like the seat plan.
+function SeatChips({ area, avail, runs, favs, loaded, onSeat }: { area: Area; avail: Avail; runs: Map<string, Run>; favs: Set<string>; loaded: boolean; onSeat: (seat: string) => void }) {
+  const strip = new Set(area.names.map(n => n.match(/^[A-Z]+/)?.[0])).size === 1
+  const label = (n: string) => strip ? n.replace(/^[A-Z]+/, '') : n
+  return (
+    <div className="mt-3 flex flex-wrap gap-1.5">
+      {[...area.names].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).map(n => {
+        const run = runs.get(n)
+        const free = !!run?.len
+        return (
+          <Tooltip key={n}>
+            <TooltipTrigger asChild>
+              <button onClick={() => free && onSeat(n)} aria-disabled={!free}
+                aria-label={`${n}, ${loaded ? (free ? `${run!.len}h free` : 'fully booked') : 'scanning'}${favs.has(n) ? ', favorite' : ''}`}
+                className={cn('flex items-center gap-1 rounded-md border px-2 py-1 text-xs tabular-nums transition-colors', free ? 'font-medium hover:bg-foreground hover:text-background' : 'text-muted-foreground')}>
+                <span className="size-2 shrink-0 rounded-full" style={{ background: color(run?.len ?? 0) }} />
+                {label(n)}
+                {favs.has(n) && <Star className={cn('size-2.5 text-amber-500', free && 'fill-current')} />}
+              </button>
+            </TooltipTrigger>
+            <TooltipContent><HourStrip name={n} a={avail[n] ?? []} /></TooltipContent>
+          </Tooltip>
+        )
+      })}
+      {!area.names.length && <Empty loaded={loaded} />}
+    </div>
+  )
+}
 function Legend({ hasFavs }: { hasFavs: boolean }) {
   const dot = (len: number, label: string) => <span className="flex items-center gap-1"><span className="size-2.5 rounded-full" style={{ background: color(len) }} />{label}</span>
   return (

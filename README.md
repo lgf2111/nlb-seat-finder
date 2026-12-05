@@ -1,6 +1,6 @@
-# NLB Seat Finder
+# NLB Seat Booking Plus
 
-Replaces the NLB seat booking page (www.nlb.gov.sg/seatbooking) with a floor-plan seat finder for every NLB library with seat booking.
+Replaces the NLB seat booking page (www.nlb.gov.sg/seatbooking) with a floor-plan seat booking tool for every NLB library with seat booking.
 Pick the library from the header; set the one it opens with in Settings → Default library.
 
 ## iPhone (userscript)
