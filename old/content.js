@@ -4,7 +4,7 @@
   // shortcut: start hours hard-coded to Woodlands' 10:00–20:30 day (API returns nothing at 20:00); read opening hours from GetAccountInfo if other branches are added.
   const HOURS = [10, 11, 12, 13, 14, 15, 16, 17, 18, 19];
   const MAX_HOURS = 4; // NLB quota: 240 min per account per day
-  const PENDING = 'sfPendingPartner';
+  const PENDING = 'sbpPendingPartner';
 
   const areaOf = {};
   for (const a of WRL_AREAS) for (const s of a.seats) areaOf[s[0]] = a;
@@ -29,32 +29,32 @@
   }
 
   // ---------- UI shell ----------
-  const toggle = el('button', { className: 'sf-toggle', textContent: 'Seat finder' });
-  const root = el('div', { className: 'sf-root', hidden: true });
+  const toggle = el('button', { className: 'sbp-toggle', textContent: 'Seat Booking Plus' });
+  const root = el('div', { className: 'sbp-root', hidden: true });
   const dateIn = el('input', { type: 'date', value: date, min: new Date().toLocaleDateString('en-CA'), max: date });
   const areaSel = el('select', {}, ...WRL_AREAS.map(a => el('option', { value: a.id, textContent: `${a.name} (${a.seats.length})` })));
-  const scanBtn = el('button', { className: 'sf-primary', textContent: 'Scan availability' });
-  const status = el('span', { className: 'sf-status' });
-  const login = el('span', { className: 'sf-login' });
-  const closeBtn = el('button', { textContent: '×', title: 'Close', className: 'sf-close' });
-  const banner = el('div', { className: 'sf-banner', hidden: true });
-  const fpImg = el('img', { className: 'sf-fp', alt: 'Floor plan' });
-  const rankList = el('ol', { className: 'sf-list' });
-  const pairList = el('ol', { className: 'sf-list' });
-  const spImg = el('img', { className: 'sf-sp', alt: 'Seat plan' });
-  const spWrap = el('div', { className: 'sf-spwrap' }, spImg);
-  const tip = el('div', { className: 'sf-tip', hidden: true });
-  const dialog = el('div', { className: 'sf-dialog', hidden: true });
+  const scanBtn = el('button', { className: 'sbp-primary', textContent: 'Scan availability' });
+  const status = el('span', { className: 'sbp-status' });
+  const login = el('span', { className: 'sbp-login' });
+  const closeBtn = el('button', { textContent: '×', title: 'Close', className: 'sbp-close' });
+  const banner = el('div', { className: 'sbp-banner', hidden: true });
+  const fpImg = el('img', { className: 'sbp-fp', alt: 'Floor plan' });
+  const rankList = el('ol', { className: 'sbp-list' });
+  const pairList = el('ol', { className: 'sbp-list' });
+  const spImg = el('img', { className: 'sbp-sp', alt: 'Seat plan' });
+  const spWrap = el('div', { className: 'sbp-spwrap' }, spImg);
+  const tip = el('div', { className: 'sbp-tip', hidden: true });
+  const dialog = el('div', { className: 'sbp-dialog', hidden: true });
 
   root.append(
-    el('header', {}, el('b', { textContent: 'Woodlands seat finder' }), dateIn, areaSel, scanBtn, status, login, closeBtn),
+    el('header', {}, el('b', { textContent: 'Woodlands Seat Booking Plus' }), dateIn, areaSel, scanBtn, status, login, closeBtn),
     banner,
     el('main', {},
       el('aside', {},
         el('h3', { textContent: 'Floor plan' }), fpImg,
         el('h3', { textContent: 'Longest free stretch' }), rankList,
         el('h3', { textContent: 'Best side-by-side pairs' }), pairList),
-      el('section', {}, el('h3', { className: 'sf-areaname' }), spWrap)),
+      el('section', {}, el('h3', { className: 'sbp-areaname' }), spWrap)),
     tip, dialog);
   document.body.append(toggle, root);
 
@@ -69,11 +69,11 @@
   async function checkLogin() {
     const { j } = await api('accounts/GetAccountInfo');
     const info = j && j.accountInfo;
-    if (!info) { login.textContent = 'Not logged in: log in on this page to book.'; login.className = 'sf-login sf-warn'; return; }
+    if (!info) { login.textContent = 'Not logged in: log in on this page to book.'; login.className = 'sbp-login sbp-warn'; return; }
     const quotas = [];
     JSON.stringify(info, (k, v) => { if (k === 'remainingQuotaInMinutes') quotas.push(v); return v; });
     login.textContent = 'Logged in' + (quotas.length ? ` · quota left: ${quotas.join(' / ')} min` : '');
-    login.className = 'sf-login';
+    login.className = 'sbp-login';
   }
 
   async function scan() {
@@ -105,13 +105,13 @@
 
   function renderArea() {
     areaSel.value = area.id;
-    root.querySelector('.sf-areaname').textContent = area.name;
+    root.querySelector('.sbp-areaname').textContent = area.name;
     fpImg.src = IMG + area.fp;
     spImg.src = IMG + area.sp;
-    spWrap.querySelectorAll('.sf-seat').forEach(b => b.remove());
+    spWrap.querySelectorAll('.sbp-seat').forEach(b => b.remove());
     for (const [name, x, y, w] of area.seats) {
       const run = SeatLogic.longestRun(seatAvail(name));
-      const b = el('button', { className: 'sf-seat', textContent: avail ? run.len : '' });
+      const b = el('button', { className: 'sbp-seat', textContent: avail ? run.len : '' });
       b.dataset.seat = name;
       b.setAttribute('aria-label', `${name}: ${runText(run)}`);
       Object.assign(b.style, { left: x * 100 + '%', top: y * 100 + '%', width: Math.max(w * 100, 2.5) + '%' });
@@ -127,8 +127,8 @@
     const a = seatAvail(name);
     tip.replaceChildren(
       el('b', { textContent: `${name} · ${date}` }),
-      el('div', { className: 'sf-strip' }, ...HOURS.map((h, i) =>
-        el('span', { className: a[i] ? 'sf-free' : 'sf-busy', textContent: h, title: `${hh(h)}–${hh(h + 1)} ${a[i] ? 'free' : 'taken'}` }))),
+      el('div', { className: 'sbp-strip' }, ...HOURS.map((h, i) =>
+        el('span', { className: a[i] ? 'sbp-free' : 'sbp-busy', textContent: h, title: `${hh(h)}–${hh(h + 1)} ${a[i] ? 'free' : 'taken'}` }))),
       el('div', { textContent: avail ? `Longest: ${runText(SeatLogic.longestRun(a))}` : 'Scan to see availability' }));
     const r = btn.getBoundingClientRect();
     tip.style.left = Math.min(r.left, innerWidth - 300) + 'px';
@@ -147,7 +147,7 @@
       .slice(0, 15);
     for (const s of ranked)
       rankList.append(el('li', {}, el('button', {
-        className: 'sf-link', textContent: `${s.name} · ${areaOf[s.name].name} · ${runText(s.run)}`,
+        className: 'sbp-link', textContent: `${s.name} · ${areaOf[s.name].name} · ${runText(s.run)}`,
         onclick: () => focusSeat(s.name),
       })));
 
@@ -155,15 +155,15 @@
     for (const p of pairs) {
       const hours = Math.min(p.run.len, MAX_HOURS);
       pairList.append(el('li', {},
-        el('button', { className: 'sf-link', textContent: `${p.a} + ${p.b} · ${areaOf[p.a].name} · ${runText(p.run)}`, onclick: () => focusSeat(p.a, p.b) }),
-        el('button', { className: 'sf-small', textContent: `Book pair (${hours}h)`, onclick: () => bookPair(p, hours) })));
+        el('button', { className: 'sbp-link', textContent: `${p.a} + ${p.b} · ${areaOf[p.a].name} · ${runText(p.run)}`, onclick: () => focusSeat(p.a, p.b) }),
+        el('button', { className: 'sbp-small', textContent: `Book pair (${hours}h)`, onclick: () => bookPair(p, hours) })));
     }
   }
 
   function focusSeat(...names) {
     area = areaOf[names[0]];
     renderArea();
-    for (const n of names) spWrap.querySelector(`[data-seat="${n}"]`)?.classList.add('sf-flash');
+    for (const n of names) spWrap.querySelector(`[data-seat="${n}"]`)?.classList.add('sbp-flash');
     spWrap.scrollIntoView({ block: 'nearest' });
   }
 
@@ -192,7 +192,7 @@
     const a = seatAvail(name);
     const starts = HOURS.map((h, i) => i).filter(i => a[i]);
     const maxH = i => Math.min(SeatLogic.runFrom(a, i), areaOf[name].maxMins / 60, MAX_HOURS);
-    const msg = el('div', { className: 'sf-msg' });
+    const msg = el('div', { className: 'sbp-msg' });
     if (!avail || !starts.length) {
       dialog.replaceChildren(el('b', { textContent: name }), el('p', { textContent: avail ? 'No free slot on ' + date : 'Scan availability first.' }),
         el('button', { textContent: 'Close', onclick: () => { dialog.hidden = true; } }));
@@ -208,7 +208,7 @@
     startSel.onchange = fillDur;
     fillDur();
     if (hours) durSel.value = hours;
-    const go = el('button', { className: 'sf-primary', textContent: 'Book' });
+    const go = el('button', { className: 'sbp-primary', textContent: 'Book' });
     go.onclick = async () => {
       const h = HOURS[+startSel.value], n = +durSel.value;
       if (!confirm(`Book ${name} (${areaOf[name].name}) on ${date}, ${hh(h)}–${hh(h + n)}?`)) return;
@@ -217,7 +217,7 @@
       const err = await book(name, h, n);
       go.disabled = false;
       msg.textContent = err ? 'Failed: ' + err : `Booked ${name} ${hh(h)}–${hh(h + n)}.`;
-      msg.className = 'sf-msg ' + (err ? 'sf-warn' : 'sf-ok');
+      msg.className = 'sbp-msg ' + (err ? 'sbp-warn' : 'sbp-ok');
       if (!err) { checkLogin(); onBooked?.(); }
     };
     dialog.replaceChildren(
@@ -244,9 +244,9 @@
     if (!p) return;
     const msg = el('span');
     banner.replaceChildren(
-      el('span', { textContent: `Partner seat pending: ${p.name} on ${p.date}, ${hh(p.h)}–${hh(p.h + p.hours)}. Log out, log in with the 2nd account, reopen Seat finder, then ` }),
+      el('span', { textContent: `Partner seat pending: ${p.name} on ${p.date}, ${hh(p.h)}–${hh(p.h + p.hours)}. Log out, log in with the 2nd account, reopen Seat Booking Plus, then ` }),
       el('button', {
-        className: 'sf-primary', textContent: `Book ${p.name} now`, onclick: async () => {
+        className: 'sbp-primary', textContent: `Book ${p.name} now`, onclick: async () => {
           if (!confirm(`Book ${p.name} on ${p.date}, ${hh(p.h)}–${hh(p.h + p.hours)} with the account that is logged in now?`)) return;
           const prev = date; date = p.date; // book() uses the current date
           const err = await book(p.name, p.h, p.hours);

@@ -73,7 +73,7 @@ const dateFor = (day: string) => { const d = new Date(); if (day === 'tomorrow')
 type Pending = { seats: string[]; start: number; hours: number; date: string; shared?: boolean; branch?: number }
 // rest = the group's other seats, saved as Pending once this one is booked; isPartner = booking pending.seats[0].
 type Booking = { seat: string; start?: number; hours?: number; rest?: string[]; isPartner?: boolean }
-const PENDING = 'sfPendingPartner'
+const PENDING = 'sbpPendingPartner'
 const PEOPLE = [1, 2, 3, 4]
 const loadPending = (): Pending | null => {
   try {
@@ -88,7 +88,7 @@ const savePending = (p: Pending | null) => { try { p?.seats.length ? localStorag
 // User settings. nav 'auto' = bottom bar on phones (thumb reach), top bar from sm up.
 // favs = favourite seats per library id, as typed, e.g. "S1-S12, S20". library = the one to open with.
 type Settings = { nav: 'auto' | 'top' | 'bottom'; view: 'map' | 'list'; people: number; lowFirst: boolean; favs: Record<string, string>; zoneView: 'map' | 'list'; theme: 'system' | 'light' | 'dark'; shareTip: boolean; library: number }
-const SETTINGS = 'sfSettings', DEFAULTS: Settings = { nav: 'auto', view: 'map', people: 1, lowFirst: false, favs: {}, zoneView: 'map', theme: 'system', shareTip: true, library: 31 }
+const SETTINGS = 'sbpSettings', DEFAULTS: Settings = { nav: 'auto', view: 'map', people: 1, lowFirst: false, favs: {}, zoneView: 'map', theme: 'system', shareTip: true, library: 31 }
 function loadSettings(): Settings {
   try {
     const s = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(SETTINGS) || '{}') }
@@ -99,7 +99,7 @@ function loadSettings(): Settings {
 // Saved as Pending so it survives the NLB sign-in redirect; the params are then dropped so a reload doesn't reopen it.
 // Library: the link's (links from before libraries existed are Woodlands), else this tab's last pick, else the default.
 const LINK = ['seat', 'date', 'time', 'hours', 'branch']
-const BRANCH_KEY = 'sfBranch'
+const BRANCH_KEY = 'sbpBranch'
 {
   const q = new URLSearchParams(location.search), link = q.has('seat') ? +(q.get('branch') || 31) : 0
   let tab = 0
@@ -123,7 +123,7 @@ const shareLink = (p: Pending, seat: string) => location.origin + '/seatbooking/
 // Scan results are cached per library and date, so reloads, profile switches and day toggles don't hit NLB again.
 // Refresh always rescans. shortcut: stale after 10 min; seats booked by others meanwhile show as free until then.
 type Scan = { date: string; at: number; avail: Avail; codes: Record<string, string> }
-const SCAN = 'sfScan:', TTL = 10 * 60e3
+const SCAN = 'sbpScan:', TTL = 10 * 60e3
 const scanKey = (date: string) => `${SCAN}${BR.id}:${date}`
 const loadScan = (date: string): Scan | null => {
   try { const d = JSON.parse(localStorage.getItem(scanKey(date)) || 'null'); return d && Date.now() - d.at < TTL ? d : null } catch { return null }
@@ -139,11 +139,11 @@ const NAV = {
 // Marked seen only once the toast closes in the visible page, so a sign-in redirect or NLB's hidden frame can't use it up.
 declare const __VERSION__: string
 declare const __CHANGES__: { v: string; sha: string; msg: string }[]
-const seeVersion = () => { try { if (__VERSION__ !== '0.0.0') localStorage.setItem('sfVersion', __VERSION__) } catch { /* storage blocked */ } }
+const seeVersion = () => { try { if (__VERSION__ !== '0.0.0') localStorage.setItem('sbpVersion', __VERSION__) } catch { /* storage blocked */ } }
 let oldVersion = ''
 let updated = (() => {
   try {
-    const old = oldVersion = localStorage.getItem('sfVersion') || ''
+    const old = oldVersion = localStorage.getItem('sbpVersion') || ''
     if (!old) seeVersion() // first install: nothing to announce
     return old && old !== __VERSION__ && __VERSION__ !== '0.0.0' && window === window.top ? `Updated from ${old} to ${__VERSION__}. Tap to see what's new.` : ''
   } catch { return '' }

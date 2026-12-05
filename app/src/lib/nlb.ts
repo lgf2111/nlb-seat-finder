@@ -84,7 +84,7 @@ export const saveProfile = (name: string) => bg('save', { name })
 export const removeProfile = (name: string) => bg('remove', { name })
 
 // Set before a reload; '1' = start sign-in for a new account, a name = we just loaded that profile.
-const SWITCH = 'sfSwitch'
+const SWITCH = 'sbpSwitch'
 const flag = (v: string) => { try { localStorage.setItem(SWITCH, v) } catch { /* storage blocked */ } }
 export async function switchTo(current: string | undefined, name: string) {
   if (current) await saveProfile(current)
