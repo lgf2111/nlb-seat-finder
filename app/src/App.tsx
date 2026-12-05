@@ -44,17 +44,17 @@ const HourFill = ({ a }: { a: boolean[] }) => {
     <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden className="pointer-events-none absolute inset-0 size-full">
       {CLOCK.slice(0, 12).map((p, k) => <path key={k} d={`M50 50L${p}L${CLOCK[k + 1]}Z`} fill={wedge(k)} />)}
       {/* Soft sheen: a glow around the number, deepening towards the rim, so each seat looks rounded rather than flat. */}
-      <radialGradient id="sf-shade" gradientUnits="userSpaceOnUse" cx="50" cy="44" r="64">
+      <radialGradient id="sbp-shade" gradientUnits="userSpaceOnUse" cx="50" cy="44" r="64">
         <stop offset="0" stopColor="#fff" stopOpacity=".4" /><stop offset=".45" stopColor="#fff" stopOpacity="0" />
         <stop offset=".7" stopColor="#0f172a" stopOpacity="0" /><stop offset="1" stopColor="#0f172a" stopOpacity=".22" />
       </radialGradient>
-      <rect width="100" height="100" fill="url(#sf-shade)" />
+      <rect width="100" height="100" fill="url(#sbp-shade)" />
       {/* Ticks fade from solid at the rim to nothing inward. Same id in every seat, but every copy is identical. */}
-      <radialGradient id="sf-tick" gradientUnits="userSpaceOnUse" cx="50" cy="50" r="58">
+      <radialGradient id="sbp-tick" gradientUnits="userSpaceOnUse" cx="50" cy="50" r="58">
         <stop offset=".3" stopColor="#fff" stopOpacity="0" /><stop offset=".85" stopColor="#fff" stopOpacity=".9" />
       </radialGradient>
       {/* No non-scaling-stroke here: Safari then reads the gradient in screen pixels and the fade is lost. */}
-      <path d={TICKS} stroke="url(#sf-tick)" strokeWidth="2.5" />
+      <path d={TICKS} stroke="url(#sbp-tick)" strokeWidth="2.5" />
     </svg>
   )
 }
@@ -73,7 +73,7 @@ const dateFor = (day: string) => { const d = new Date(); if (day === 'tomorrow')
 type Pending = { seats: string[]; start: number; hours: number; date: string; shared?: boolean; branch?: number }
 // rest = the group's other seats, saved as Pending once this one is booked; isPartner = booking pending.seats[0].
 type Booking = { seat: string; start?: number; hours?: number; rest?: string[]; isPartner?: boolean }
-const PENDING = 'sfPendingPartner'
+const PENDING = 'sbpPendingPartner'
 const PEOPLE = [1, 2, 3, 4]
 const loadPending = (): Pending | null => {
   try {
@@ -88,7 +88,7 @@ const savePending = (p: Pending | null) => { try { p?.seats.length ? localStorag
 // User settings. nav 'auto' = bottom bar on phones (thumb reach), top bar from sm up.
 // favs = favourite seats per library id, as typed, e.g. "S1-S12, S20". library = the one to open with.
 type Settings = { nav: 'auto' | 'top' | 'bottom'; view: 'map' | 'list'; people: number; lowFirst: boolean; favs: Record<string, string>; zoneView: 'map' | 'list'; theme: 'system' | 'light' | 'dark'; shareTip: boolean; library: number }
-const SETTINGS = 'sfSettings', DEFAULTS: Settings = { nav: 'auto', view: 'map', people: 1, lowFirst: false, favs: {}, zoneView: 'map', theme: 'system', shareTip: true, library: 31 }
+const SETTINGS = 'sbpSettings', DEFAULTS: Settings = { nav: 'auto', view: 'map', people: 1, lowFirst: false, favs: {}, zoneView: 'map', theme: 'system', shareTip: true, library: 31 }
 function loadSettings(): Settings {
   try {
     const s = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(SETTINGS) || '{}') }
@@ -99,7 +99,7 @@ function loadSettings(): Settings {
 // Saved as Pending so it survives the NLB sign-in redirect; the params are then dropped so a reload doesn't reopen it.
 // Library: the link's (links from before libraries existed are Woodlands), else this tab's last pick, else the default.
 const LINK = ['seat', 'date', 'time', 'hours', 'branch']
-const BRANCH_KEY = 'sfBranch'
+const BRANCH_KEY = 'sbpBranch'
 {
   const q = new URLSearchParams(location.search), link = q.has('seat') ? +(q.get('branch') || 31) : 0
   let tab = 0
@@ -123,7 +123,7 @@ const shareLink = (p: Pending, seat: string) => location.origin + '/seatbooking/
 // Scan results are cached per library and date, so reloads, profile switches and day toggles don't hit NLB again.
 // Refresh always rescans. shortcut: stale after 10 min; seats booked by others meanwhile show as free until then.
 type Scan = { date: string; at: number; avail: Avail; codes: Record<string, string> }
-const SCAN = 'sfScan:', TTL = 10 * 60e3
+const SCAN = 'sbpScan:', TTL = 10 * 60e3
 const scanKey = (date: string) => `${SCAN}${BR.id}:${date}`
 const loadScan = (date: string): Scan | null => {
   try { const d = JSON.parse(localStorage.getItem(scanKey(date)) || 'null'); return d && Date.now() - d.at < TTL ? d : null } catch { return null }
@@ -139,11 +139,11 @@ const NAV = {
 // Marked seen only once the toast closes in the visible page, so a sign-in redirect or NLB's hidden frame can't use it up.
 declare const __VERSION__: string
 declare const __CHANGES__: { v: string; sha: string; msg: string }[]
-const seeVersion = () => { try { if (__VERSION__ !== '0.0.0') localStorage.setItem('sfVersion', __VERSION__) } catch { /* storage blocked */ } }
+const seeVersion = () => { try { if (__VERSION__ !== '0.0.0') localStorage.setItem('sbpVersion', __VERSION__) } catch { /* storage blocked */ } }
 let oldVersion = ''
 let updated = (() => {
   try {
-    const old = oldVersion = localStorage.getItem('sfVersion') || ''
+    const old = oldVersion = localStorage.getItem('sbpVersion') || ''
     if (!old) seeVersion() // first install: nothing to announce
     return old && old !== __VERSION__ && __VERSION__ !== '0.0.0' && window === window.top ? `Updated from ${old} to ${__VERSION__}. Tap to see what's new.` : ''
   } catch { return '' }
@@ -274,7 +274,7 @@ function App({ onBranch }: { onBranch: (id: number) => void }) {
   // Several seats go out as one message, one link per line.
   const share = async (p: Pending, seats: string[]) => {
     // Tip goes first: chat apps preview the first link in the message, so it shows the install page's card.
-    const when = `${span({ start: p.start, len: p.hours })} on ${p.date}`, tip = settings.shareTip ? `Install NLB Seat Finder first: ${SITE}\n(without it, ${seats.length > 1 ? 'the links open' : 'the link opens'} NLB's normal page)\n\n` : ''
+    const when = `${span({ start: p.start, len: p.hours })} on ${p.date}`, tip = settings.shareTip ? `Install NLB Seat Booking+ first: ${SITE}\n(without it, ${seats.length > 1 ? 'the links open' : 'the link opens'} NLB's normal page)\n\n` : ''
     // Link inside the text, not as share()'s url: apps like WhatsApp and Copy keep only the url and drop the text (and the tip).
     const one = seats.length === 1
     const text = tip + (one ? `Book ${seats[0]}, ${when}:\n${shareLink(p, seats[0])}` : `Book one seat each, ${when}:\n` + seats.map(seat => `${seat}: ${shareLink(p, seat)}`).join('\n'))
@@ -304,7 +304,7 @@ function App({ onBranch }: { onBranch: (id: number) => void }) {
       onClick={() => openSeat({ seat: g.seats[0], start: g.run.start, hours: Math.min(g.run.len, MAX_HOURS), rest: g.seats.slice(1) })} />
   )
 
-  // List view: a section per level (L3 down to L1), each with collapsed zones; each zone toggles its own list/map.
+  // List view: a section per level (L3 down to L1), each zone always showing its seats; each zone toggles its own list/map.
   const defaultMaps = () => new Set(settings.zoneView === 'map' ? AREAS.map(a => a.id) : [])
   const [zoneMaps, setZoneMaps] = useState(defaultMaps)
   // Theme: on <html> so dialogs and menus (portalled to body) follow it; 'system' tracks the phone's setting live.
@@ -349,13 +349,13 @@ function App({ onBranch }: { onBranch: (id: number) => void }) {
             const n = a.names.filter(s => runs.get(s)?.len).length
             const map = zoneMaps.has(a.id)
             return (
-              <details key={a.id} className="group rounded-xl border bg-card">
-                <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
+              // Always open: the zone's seats show without a tap, so a seat someone gives you is easy to spot.
+              <div key={a.id} className="rounded-xl border bg-card">
+                <div className="flex items-center gap-3 px-4 py-3">
                   <span className="size-2.5 shrink-0 rounded-full" style={{ background: color(g[0]?.run.len ?? 0) }} />
                   <span className="flex-1 font-medium">{zone(a)}</span>
                   <Badge variant="secondary">{data ? `${n}/${a.names.length} free` : '…'}</Badge>
-                  <ChevronDown className="size-4 text-muted-foreground transition group-open:rotate-180" />
-                </summary>
+                </div>
                 <div className="px-4 pb-3">
                   <ToggleGroup type="single" variant="outline" size="sm" value={map ? 'map' : 'list'} onValueChange={v => v && setZoneMap(a.id, v === 'map')} aria-label={`${zone(a)} view`}>
                     <ToggleGroupItem value="list"><List />List</ToggleGroupItem>
@@ -363,12 +363,9 @@ function App({ onBranch }: { onBranch: (id: number) => void }) {
                   </ToggleGroup>
                   {map
                     ? <div className="mt-3 overflow-hidden rounded-lg border"><SeatPlan area={a} avail={data?.avail ?? {}} runs={runs} favs={favs} selected={booking?.seat} onSeat={seat => setBooking({ seat })} /></div>
-                    : <div className="grid gap-x-8 sm:grid-cols-2">
-                        {g.map(groupRow)}
-                        {!g.length && <Empty loaded={!!data} />}
-                      </div>}
+                    : <SeatChips area={a} avail={data?.avail ?? {}} runs={runs} favs={favs} loaded={!!data} onSeat={seat => setBooking({ seat })} />}
                 </div>
-              </details>
+              </div>
             )
           })}
         </section>
@@ -380,10 +377,10 @@ function App({ onBranch }: { onBranch: (id: number) => void }) {
   const best = (
     <div className="h-fit space-y-2 lg:sticky lg:top-20">
     {/* Phones: the card peeks above the bottom nav; this nudges people to swipe up to it. */}
-    <button className={cn('fixed inset-x-0 bottom-[calc(var(--sf-nav-b,0px)+0.5rem)] z-50 mx-auto flex w-fit flex-col items-center gap-0.5 rounded-full bg-background/85 px-5 py-2 text-xs text-muted-foreground shadow-sm backdrop-blur transition-opacity lg:hidden',
+    <button className={cn('fixed inset-x-0 bottom-[calc(var(--sbp-nav-b,0px)+0.5rem)] z-50 mx-auto flex w-fit flex-col items-center gap-0.5 rounded-full bg-background/85 px-5 py-2 text-xs text-muted-foreground shadow-sm backdrop-blur transition-opacity lg:hidden',
       bestSeen && 'pointer-events-none opacity-0')} aria-label="Scroll to best seats" aria-hidden={bestSeen}
       onClick={() => bestRef.current?.scrollIntoView({ behavior: 'smooth' })}>
-      <ChevronsUp className="sf-nudge size-6 text-primary" />Swipe up for best seats
+      <ChevronsUp className="sbp-nudge size-6 text-primary" />Swipe up for best seats
     </button>
     <Card ref={bestRef} className="lg:max-h-[calc(100vh-6rem)] lg:overflow-auto">
       <CardHeader>
@@ -425,8 +422,8 @@ function App({ onBranch }: { onBranch: (id: number) => void }) {
     const el = navRef.current!, root = document.documentElement.style
     const ro = new ResizeObserver(() => {
       const r = el.getBoundingClientRect(), atBottom = r.top > innerHeight / 2
-      root.setProperty('--sf-nav-t', atBottom ? '0px' : r.height + 'px')
-      root.setProperty('--sf-nav-b', atBottom ? r.height + 'px' : '0px')
+      root.setProperty('--sbp-nav-t', atBottom ? '0px' : r.height + 'px')
+      root.setProperty('--sbp-nav-b', atBottom ? r.height + 'px' : '0px')
     })
     ro.observe(el)
     return () => ro.disconnect()
@@ -438,7 +435,7 @@ function App({ onBranch }: { onBranch: (id: number) => void }) {
         <header ref={navRef} className={cn(NAV[settings.nav].bar, 'z-[51] bg-background/85 backdrop-blur')}>
           <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-2 px-3 py-2 sm:gap-3 sm:px-4 sm:py-3">
             <div className="mr-auto min-w-0 text-left">
-              <button className="block text-xs font-medium uppercase tracking-wider text-primary" onClick={() => { setAreaId(null); setShowSettings(false) }}>Seat Finder</button>
+              <button className="block text-xs font-medium uppercase tracking-wider text-primary" onClick={() => { setAreaId(null); setShowSettings(false) }}>Seat Booking+</button>
               {/* The library name is the picker. */}
               <Select value={String(BR.id)} onValueChange={v => onBranch(+v)}>
                 <SelectTrigger aria-label={`Library: ${BR.name}. Change library`}
@@ -524,8 +521,8 @@ function App({ onBranch }: { onBranch: (id: number) => void }) {
 
         {/* Shared SVG filters: soft coloured glow for zones; outline + glow for seats. */}
         <svg width="0" height="0" className="absolute" aria-hidden>
-          <filter id="sf-glow"><feGaussianBlur in="SourceGraphic" stdDeviation="4" result="b"><animate attributeName="stdDeviation" values="1.5;3;1.5" dur="3s" repeatCount="indefinite" /></feGaussianBlur><feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge></filter>
-          <filter id="sf-seat">
+          <filter id="sbp-glow"><feGaussianBlur in="SourceGraphic" stdDeviation="4" result="b"><animate attributeName="stdDeviation" values="1.5;3;1.5" dur="3s" repeatCount="indefinite" /></feGaussianBlur><feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge></filter>
+          <filter id="sbp-seat">
             <feMorphology in="SourceAlpha" operator="dilate" radius="1.5" result="d" />
             <feFlood floodColor="#1e293b" /><feComposite in2="d" operator="in" result="line" />
             <feDropShadow in="line" dx="0" dy="1" stdDeviation="1" floodOpacity=".25" result="b" />
@@ -561,7 +558,35 @@ function Row({ title, sub, run, onClick, loaded = true }: { title: string; sub: 
   )
 }
 
-// Map key: zone colours, and the favourite stars when any are set.
+// All seats in a zone, always visible as colour-coded chips, so a seat number from a friend is easy to find.
+// Seat numbers stripped to digits when every seat shares one letter prefix (S12 -> 12), like the seat plan.
+function SeatChips({ area, avail, runs, favs, loaded, onSeat }: { area: Area; avail: Avail; runs: Map<string, Run>; favs: Set<string>; loaded: boolean; onSeat: (seat: string) => void }) {
+  const strip = new Set(area.names.map(n => n.match(/^[A-Z]+/)?.[0])).size === 1
+  const label = (n: string) => strip ? n.replace(/^[A-Z]+/, '') : n
+  return (
+    <div className="mt-3 flex flex-wrap gap-1.5">
+      {[...area.names].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).map(n => {
+        const run = runs.get(n)
+        const free = !!run?.len
+        return (
+          <Tooltip key={n}>
+            <TooltipTrigger asChild>
+              <button onClick={() => free && onSeat(n)} aria-disabled={!free}
+                aria-label={`${n}, ${loaded ? (free ? `${run!.len}h free` : 'fully booked') : 'scanning'}${favs.has(n) ? ', favorite' : ''}`}
+                className={cn('flex items-center gap-1 rounded-md border px-2 py-1 text-xs tabular-nums transition-colors', free ? 'font-medium hover:bg-foreground hover:text-background' : 'text-muted-foreground')}>
+                <span className="size-2 shrink-0 rounded-full" style={{ background: color(run?.len ?? 0) }} />
+                {label(n)}
+                {favs.has(n) && <Star className={cn('size-2.5 text-amber-500', free && 'fill-current')} />}
+              </button>
+            </TooltipTrigger>
+            <TooltipContent><HourStrip name={n} a={avail[n] ?? []} /></TooltipContent>
+          </Tooltip>
+        )
+      })}
+      {!area.names.length && <Empty loaded={loaded} />}
+    </div>
+  )
+}
 function Legend({ hasFavs }: { hasFavs: boolean }) {
   const dot = (len: number, label: string) => <span className="flex items-center gap-1"><span className="size-2.5 rounded-full" style={{ background: color(len) }} />{label}</span>
   return (
@@ -628,8 +653,8 @@ function Floor({ lv, i, runs, favs, loaded, onZone }: { lv: string; i: number; r
   return (
     <div className="floor-row relative flex w-full items-center gap-4" style={{ marginTop: i ? -70 : 0, zIndex: LEVELS.length - i }}>
       <div className="w-20 shrink-0">
-        <div className="sf-fade text-2xl font-semibold">{lvLabel(lv)}</div>
-        <div className="sf-fade text-xs text-muted-foreground">{loaded ? `${free} seats free` : 'Scanning…'}</div>
+        <div className="sbp-fade text-2xl font-semibold">{lvLabel(lv)}</div>
+        <div className="sbp-fade text-xs text-muted-foreground">{loaded ? `${free} seats free` : 'Scanning…'}</div>
       </div>
       <div className="floor w-full max-w-[560px] rounded-2xl border bg-card p-3 shadow-xl">
         {shown.length > 0 && <div className="relative">
@@ -662,7 +687,7 @@ function ZoneView({ area, avail, runs, favs, selected, onClose, onSeat, children
   const free = area.names.filter(s => runs.get(s)?.len).length
   return (
     <Dialog open onOpenChange={o => !o && onClose()}>
-      <DialogContent className="top-[calc(var(--sf-nav-t,0px)+.5rem)] bottom-[calc(var(--sf-nav-b,0px)+.5rem)] flex translate-y-0 flex-col sm:max-w-4xl" onOpenAutoFocus={e => e.preventDefault()}>
+      <DialogContent className="top-[calc(var(--sbp-nav-t,0px)+.5rem)] bottom-[calc(var(--sbp-nav-b,0px)+.5rem)] flex translate-y-0 flex-col sm:max-w-4xl" onOpenAutoFocus={e => e.preventDefault()}>
       <DialogHeader className="flex flex-row flex-wrap items-center gap-3 pr-8">
         <DialogTitle className="text-lg">{area.name}</DialogTitle>
         <Badge variant="secondary">{free}/{area.names.length} free</Badge>
@@ -728,7 +753,7 @@ function SeatPlan({ area, avail, runs, favs, selected, onSeat }: { area: Area; a
                 style={{ left: l * 100 + '%', top: t * 100 + '%', width: bw * 100 + '%', height: bh * 100 + '%' }}>
                 <polygon points={pts} fill="none" stroke="white" strokeWidth={4} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
                 <polygon points={pts} fill="none" stroke="#0047bb" strokeWidth={2} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
-                <polygon points={pts} fill="none" pathLength={100} className="sf-comet" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+                <polygon points={pts} fill="none" pathLength={100} className="sbp-comet" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
               </svg>
             )
           })()}
@@ -766,7 +791,7 @@ function Toast({ text, onClose, onClick, stay }: { text: string; onClose: () => 
 
 // What changed between the version this browser last saw and this one: one line per release (its head commit message).
 // shortcut: a push with several commits shows only the last one's message; the GitHub link has them all.
-const REPO = 'https://github.com/lgf2111/nlb-seat-finder'
+const REPO = 'https://github.com/lgf2111/nlb-seatbookingplus'
 const patch = (v: string) => +v.split('.')[2] || 0
 function WhatsNew({ open, onClose }: { open: boolean; onClose: () => void }) {
   const notes = __CHANGES__.filter(c => patch(c.v) > patch(oldVersion) && patch(c.v) <= patch(__VERSION__))

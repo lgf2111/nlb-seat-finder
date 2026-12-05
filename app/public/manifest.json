@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "NLB Seat Finder",
+  "name": "NLB Seat Booking+",
   "version": "2.1.0",
-  "description": "Replaces the NLB seat booking page with a floor-plan seat finder for every NLB library with seat booking.",
+  "description": "Replaces the NLB seat booking page with a floor-plan seat booking tool for every NLB library with seat booking.",
   "content_scripts": [
     {
       "matches": [
