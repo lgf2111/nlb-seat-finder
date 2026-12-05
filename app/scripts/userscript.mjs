@@ -8,7 +8,7 @@ const css = readFileSync(new URL('content.css', dist), 'utf8')
 const js = readFileSync(new URL('content.js', dist), 'utf8')
 
 writeFileSync(new URL('nlb-seatbookingplus.user.js', dist), `// ==UserScript==
-// @name         NLB Seat Booking Plus
+// @name         NLB Seat Booking+
 // @namespace    https://github.com/lgf2111/nlb-seatbookingplus
 // @icon         https://raw.githubusercontent.com/lgf2111/nlb-seatbookingplus/main/app/public/icon128.png
 // @version      ${process.env.VERSION || '0.0.0'}

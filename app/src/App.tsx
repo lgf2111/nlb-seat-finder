@@ -274,7 +274,7 @@ function App({ onBranch }: { onBranch: (id: number) => void }) {
   // Several seats go out as one message, one link per line.
   const share = async (p: Pending, seats: string[]) => {
     // Tip goes first: chat apps preview the first link in the message, so it shows the install page's card.
-    const when = `${span({ start: p.start, len: p.hours })} on ${p.date}`, tip = settings.shareTip ? `Install NLB Seat Booking Plus first: ${SITE}\n(without it, ${seats.length > 1 ? 'the links open' : 'the link opens'} NLB's normal page)\n\n` : ''
+    const when = `${span({ start: p.start, len: p.hours })} on ${p.date}`, tip = settings.shareTip ? `Install NLB Seat Booking+ first: ${SITE}\n(without it, ${seats.length > 1 ? 'the links open' : 'the link opens'} NLB's normal page)\n\n` : ''
     // Link inside the text, not as share()'s url: apps like WhatsApp and Copy keep only the url and drop the text (and the tip).
     const one = seats.length === 1
     const text = tip + (one ? `Book ${seats[0]}, ${when}:\n${shareLink(p, seats[0])}` : `Book one seat each, ${when}:\n` + seats.map(seat => `${seat}: ${shareLink(p, seat)}`).join('\n'))
@@ -435,7 +435,7 @@ function App({ onBranch }: { onBranch: (id: number) => void }) {
         <header ref={navRef} className={cn(NAV[settings.nav].bar, 'z-[51] bg-background/85 backdrop-blur')}>
           <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-2 px-3 py-2 sm:gap-3 sm:px-4 sm:py-3">
             <div className="mr-auto min-w-0 text-left">
-              <button className="block text-xs font-medium uppercase tracking-wider text-primary" onClick={() => { setAreaId(null); setShowSettings(false) }}>Seat Booking Plus</button>
+              <button className="block text-xs font-medium uppercase tracking-wider text-primary" onClick={() => { setAreaId(null); setShowSettings(false) }}>Seat Booking+</button>
               {/* The library name is the picker. */}
               <Select value={String(BR.id)} onValueChange={v => onBranch(+v)}>
                 <SelectTrigger aria-label={`Library: ${BR.name}. Change library`}
