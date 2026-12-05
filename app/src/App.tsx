@@ -44,17 +44,17 @@ const HourFill = ({ a }: { a: boolean[] }) => {
     <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden className="pointer-events-none absolute inset-0 size-full">
       {CLOCK.slice(0, 12).map((p, k) => <path key={k} d={`M50 50L${p}L${CLOCK[k + 1]}Z`} fill={wedge(k)} />)}
       {/* Soft sheen: a glow around the number, deepening towards the rim, so each seat looks rounded rather than flat. */}
-      <radialGradient id="sf-shade" gradientUnits="userSpaceOnUse" cx="50" cy="44" r="64">
+      <radialGradient id="sbp-shade" gradientUnits="userSpaceOnUse" cx="50" cy="44" r="64">
         <stop offset="0" stopColor="#fff" stopOpacity=".4" /><stop offset=".45" stopColor="#fff" stopOpacity="0" />
         <stop offset=".7" stopColor="#0f172a" stopOpacity="0" /><stop offset="1" stopColor="#0f172a" stopOpacity=".22" />
       </radialGradient>
-      <rect width="100" height="100" fill="url(#sf-shade)" />
+      <rect width="100" height="100" fill="url(#sbp-shade)" />
       {/* Ticks fade from solid at the rim to nothing inward. Same id in every seat, but every copy is identical. */}
-      <radialGradient id="sf-tick" gradientUnits="userSpaceOnUse" cx="50" cy="50" r="58">
+      <radialGradient id="sbp-tick" gradientUnits="userSpaceOnUse" cx="50" cy="50" r="58">
         <stop offset=".3" stopColor="#fff" stopOpacity="0" /><stop offset=".85" stopColor="#fff" stopOpacity=".9" />
       </radialGradient>
       {/* No non-scaling-stroke here: Safari then reads the gradient in screen pixels and the fade is lost. */}
-      <path d={TICKS} stroke="url(#sf-tick)" strokeWidth="2.5" />
+      <path d={TICKS} stroke="url(#sbp-tick)" strokeWidth="2.5" />
     </svg>
   )
 }
@@ -377,10 +377,10 @@ function App({ onBranch }: { onBranch: (id: number) => void }) {
   const best = (
     <div className="h-fit space-y-2 lg:sticky lg:top-20">
     {/* Phones: the card peeks above the bottom nav; this nudges people to swipe up to it. */}
-    <button className={cn('fixed inset-x-0 bottom-[calc(var(--sf-nav-b,0px)+0.5rem)] z-50 mx-auto flex w-fit flex-col items-center gap-0.5 rounded-full bg-background/85 px-5 py-2 text-xs text-muted-foreground shadow-sm backdrop-blur transition-opacity lg:hidden',
+    <button className={cn('fixed inset-x-0 bottom-[calc(var(--sbp-nav-b,0px)+0.5rem)] z-50 mx-auto flex w-fit flex-col items-center gap-0.5 rounded-full bg-background/85 px-5 py-2 text-xs text-muted-foreground shadow-sm backdrop-blur transition-opacity lg:hidden',
       bestSeen && 'pointer-events-none opacity-0')} aria-label="Scroll to best seats" aria-hidden={bestSeen}
       onClick={() => bestRef.current?.scrollIntoView({ behavior: 'smooth' })}>
-      <ChevronsUp className="sf-nudge size-6 text-primary" />Swipe up for best seats
+      <ChevronsUp className="sbp-nudge size-6 text-primary" />Swipe up for best seats
     </button>
     <Card ref={bestRef} className="lg:max-h-[calc(100vh-6rem)] lg:overflow-auto">
       <CardHeader>
@@ -422,8 +422,8 @@ function App({ onBranch }: { onBranch: (id: number) => void }) {
     const el = navRef.current!, root = document.documentElement.style
     const ro = new ResizeObserver(() => {
       const r = el.getBoundingClientRect(), atBottom = r.top > innerHeight / 2
-      root.setProperty('--sf-nav-t', atBottom ? '0px' : r.height + 'px')
-      root.setProperty('--sf-nav-b', atBottom ? r.height + 'px' : '0px')
+      root.setProperty('--sbp-nav-t', atBottom ? '0px' : r.height + 'px')
+      root.setProperty('--sbp-nav-b', atBottom ? r.height + 'px' : '0px')
     })
     ro.observe(el)
     return () => ro.disconnect()
@@ -521,8 +521,8 @@ function App({ onBranch }: { onBranch: (id: number) => void }) {
 
         {/* Shared SVG filters: soft coloured glow for zones; outline + glow for seats. */}
         <svg width="0" height="0" className="absolute" aria-hidden>
-          <filter id="sf-glow"><feGaussianBlur in="SourceGraphic" stdDeviation="4" result="b"><animate attributeName="stdDeviation" values="1.5;3;1.5" dur="3s" repeatCount="indefinite" /></feGaussianBlur><feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge></filter>
-          <filter id="sf-seat">
+          <filter id="sbp-glow"><feGaussianBlur in="SourceGraphic" stdDeviation="4" result="b"><animate attributeName="stdDeviation" values="1.5;3;1.5" dur="3s" repeatCount="indefinite" /></feGaussianBlur><feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge></filter>
+          <filter id="sbp-seat">
             <feMorphology in="SourceAlpha" operator="dilate" radius="1.5" result="d" />
             <feFlood floodColor="#1e293b" /><feComposite in2="d" operator="in" result="line" />
             <feDropShadow in="line" dx="0" dy="1" stdDeviation="1" floodOpacity=".25" result="b" />
@@ -653,8 +653,8 @@ function Floor({ lv, i, runs, favs, loaded, onZone }: { lv: string; i: number; r
   return (
     <div className="floor-row relative flex w-full items-center gap-4" style={{ marginTop: i ? -70 : 0, zIndex: LEVELS.length - i }}>
       <div className="w-20 shrink-0">
-        <div className="sf-fade text-2xl font-semibold">{lvLabel(lv)}</div>
-        <div className="sf-fade text-xs text-muted-foreground">{loaded ? `${free} seats free` : 'Scanning…'}</div>
+        <div className="sbp-fade text-2xl font-semibold">{lvLabel(lv)}</div>
+        <div className="sbp-fade text-xs text-muted-foreground">{loaded ? `${free} seats free` : 'Scanning…'}</div>
       </div>
       <div className="floor w-full max-w-[560px] rounded-2xl border bg-card p-3 shadow-xl">
         {shown.length > 0 && <div className="relative">
@@ -687,7 +687,7 @@ function ZoneView({ area, avail, runs, favs, selected, onClose, onSeat, children
   const free = area.names.filter(s => runs.get(s)?.len).length
   return (
     <Dialog open onOpenChange={o => !o && onClose()}>
-      <DialogContent className="top-[calc(var(--sf-nav-t,0px)+.5rem)] bottom-[calc(var(--sf-nav-b,0px)+.5rem)] flex translate-y-0 flex-col sm:max-w-4xl" onOpenAutoFocus={e => e.preventDefault()}>
+      <DialogContent className="top-[calc(var(--sbp-nav-t,0px)+.5rem)] bottom-[calc(var(--sbp-nav-b,0px)+.5rem)] flex translate-y-0 flex-col sm:max-w-4xl" onOpenAutoFocus={e => e.preventDefault()}>
       <DialogHeader className="flex flex-row flex-wrap items-center gap-3 pr-8">
         <DialogTitle className="text-lg">{area.name}</DialogTitle>
         <Badge variant="secondary">{free}/{area.names.length} free</Badge>
@@ -753,7 +753,7 @@ function SeatPlan({ area, avail, runs, favs, selected, onSeat }: { area: Area; a
                 style={{ left: l * 100 + '%', top: t * 100 + '%', width: bw * 100 + '%', height: bh * 100 + '%' }}>
                 <polygon points={pts} fill="none" stroke="white" strokeWidth={4} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
                 <polygon points={pts} fill="none" stroke="#0047bb" strokeWidth={2} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
-                <polygon points={pts} fill="none" pathLength={100} className="sf-comet" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+                <polygon points={pts} fill="none" pathLength={100} className="sbp-comet" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
               </svg>
             )
           })()}
@@ -791,7 +791,7 @@ function Toast({ text, onClose, onClick, stay }: { text: string; onClose: () => 
 
 // What changed between the version this browser last saw and this one: one line per release (its head commit message).
 // shortcut: a push with several commits shows only the last one's message; the GitHub link has them all.
-const REPO = 'https://github.com/lgf2111/nlb-seat-finder'
+const REPO = 'https://github.com/lgf2111/nlb-seatbookingplus'
 const patch = (v: string) => +v.split('.')[2] || 0
 function WhatsNew({ open, onClose }: { open: boolean; onClose: () => void }) {
   const notes = __CHANGES__.filter(c => patch(c.v) > patch(oldVersion) && patch(c.v) <= patch(__VERSION__))

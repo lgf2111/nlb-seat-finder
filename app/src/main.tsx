@@ -13,6 +13,6 @@ if (!document.querySelector('meta[name=viewport]'))
   document.head.append(Object.assign(document.createElement('meta'), { name: 'viewport', content: 'width=device-width, initial-scale=1' }))
 
 const host = document.createElement('div')
-host.id = 'sf-root'
+host.id = 'sbp-root'
 document.body.append(host)
 createRoot(host).render(<App />)

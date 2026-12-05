@@ -141,22 +141,22 @@ body > #app-root, body > ui-alert { display: none !important; }
 .floor { transform: perspective(2000px) rotateX(40deg) rotateZ(-7deg) scale(.9); transition: transform .35s ease; }
 .floor-row:hover { z-index: 20 !important; }
 /* Plates bob gently out of step; zones pulse; seats get an outline and glow (filters live in App). */
-@keyframes sf-float { 50% { translate: 0 -8px; } }
-@keyframes sf-pulse { 50% { opacity: .7; } }
+@keyframes sbp-float { 50% { translate: 0 -8px; } }
+@keyframes sbp-pulse { 50% { opacity: .7; } }
 /* On load each plate slides in from the right with a tiny overshoot, then starts bobbing; labels fade in. */
-@keyframes sf-in { from { translate: 100vw 0; } 75% { translate: -6px 0; } 90% { translate: 2px 0; } to { translate: 0 0; } }
-@keyframes sf-fade { from { opacity: 0; } }
-@keyframes sf-nudge { 50% { translate: 0 -6px; opacity: .5; } }
-.sf-nudge { animation: sf-nudge 1.6s ease-in-out infinite; }
-.floor { animation: sf-in 1s ease-out both, sf-float 6s ease-in-out 1s infinite; }
+@keyframes sbp-in { from { translate: 100vw 0; } 75% { translate: -6px 0; } 90% { translate: 2px 0; } to { translate: 0 0; } }
+@keyframes sbp-fade { from { opacity: 0; } }
+@keyframes sbp-nudge { 50% { translate: 0 -6px; opacity: .5; } }
+.sbp-nudge { animation: sbp-nudge 1.6s ease-in-out infinite; }
+.floor { animation: sbp-in 1s ease-out both, sbp-float 6s ease-in-out 1s infinite; }
 .floor-row:nth-child(2 of .floor-row) .floor { animation-delay: .15s, 2.2s; }
 .floor-row:nth-child(3 of .floor-row) .floor { animation-delay: .3s, 3.4s; }
-.sf-fade { animation: sf-fade .8s ease-out both; }
-.zone { animation: sf-pulse 3s ease-in-out infinite; }
-.zone-fx { filter: url(#sf-glow); }
-.seat-fx { filter: url(#sf-seat); }
+.sbp-fade { animation: sbp-fade .8s ease-out both; }
+.zone { animation: sbp-pulse 3s ease-in-out infinite; }
+.zone-fx { filter: url(#sbp-glow); }
+.seat-fx { filter: url(#sbp-seat); }
 /* Selected seat: a short white highlight circles the blue ring (pathLength 100, so the dash is 15% of the outline). */
-.sf-comet { stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-dasharray: 15 85; animation: sf-comet 5s linear infinite; }
-@keyframes sf-comet { to { stroke-dashoffset: -100; } }
-@media (prefers-reduced-motion: reduce) { .floor, .zone, .sf-fade, .sf-nudge, .sf-comet { animation: none; } }
+.sbp-comet { stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-dasharray: 15 85; animation: sbp-comet 5s linear infinite; }
+@keyframes sbp-comet { to { stroke-dashoffset: -100; } }
+@media (prefers-reduced-motion: reduce) { .floor, .zone, .sbp-fade, .sbp-nudge, .sbp-comet { animation: none; } }
 .floor-row:hover .floor { transform: perspective(2000px) rotateX(40deg) rotateZ(-7deg) scale(.9) translateZ(30px); }

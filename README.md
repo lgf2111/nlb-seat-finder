@@ -7,7 +7,7 @@ Pick the library from the header; set the one it opens with in Settings → Defa
 
 1. Install the free **Userscripts** app from the App Store, then turn it on in Settings → Apps → Safari → Extensions, allowed on `nlb.gov.sg`.
 2. In Safari, open
-   https://raw.githubusercontent.com/lgf2111/nlb-seat-finder/userscript/nlb-seat-finder.user.js
+   https://raw.githubusercontent.com/lgf2111/nlb-seatbookingplus/userscript/nlb-seatbookingplus.user.js
    then tap the Userscripts icon in the address bar and choose **Install**.
 3. Open https://www.nlb.gov.sg/seatbooking/
 

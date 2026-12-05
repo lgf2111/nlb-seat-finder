@@ -15,6 +15,6 @@ export default defineConfig({
     outDir: '../dist',
     emptyOutDir: true,
     cssCodeSplit: false, assetsInlineLimit: 1e6,
-    lib: { entry: 'src/main.tsx', formats: ['iife'], name: 'SeatFinder', fileName: () => 'content.js', cssFileName: 'content' },
+    lib: { entry: 'src/main.tsx', formats: ['iife'], name: 'SeatBookingPlus', fileName: () => 'content.js', cssFileName: 'content' },
   },
 })
